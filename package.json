@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "db:seed-admin": "node --env-file=.env scripts/seed-admin.js",
+    "db:create-admin": "node --env-file=.env scripts/create-admin.js"
   },
   "dependencies": {
     "lucide-react": "^1.61.0",
