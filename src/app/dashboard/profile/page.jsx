@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { performLogout } from "@/lib/clientAuth";
 import {
   validateName,
   validatePhone,
@@ -214,6 +215,9 @@ export default function MyProfilePage() {
 
     return () => {
       active = false;
+      // Clear profile state on unmount
+      setProfile(null);
+      setEditFormData({});
     };
   }, [router]);
 
@@ -417,12 +421,9 @@ export default function MyProfilePage() {
 
   // Logout Handler
   const handleLogout = async () => {
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-      router.push("/login");
-    } catch {
-      router.push("/login");
-    }
+    setProfile(null);
+    setEditFormData({});
+    await performLogout("/login");
   };
 
   // Navigation Tabs Configuration

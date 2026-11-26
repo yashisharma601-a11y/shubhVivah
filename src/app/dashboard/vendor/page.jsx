@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { performLogout } from "@/lib/clientAuth";
 import {
   Briefcase,
   Layers,
@@ -224,16 +225,19 @@ function VendorDashboardContent() {
       }
     }
     checkAuth();
+
+    return () => {
+      // Clear vendor state on unmount
+      setUser(null);
+      setDashboardData(null);
+    };
   }, [router]);
 
   // 3. Logout
   const handleLogout = async () => {
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-      router.push("/login?type=vendor");
-    } catch {
-      router.push("/login");
-    }
+    setUser(null);
+    setDashboardData(null);
+    await performLogout("/login?type=vendor");
   };
 
   // 4. Profile Save

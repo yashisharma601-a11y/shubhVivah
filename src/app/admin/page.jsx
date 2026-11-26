@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { performLogout } from "@/lib/clientAuth";
 import {
   LayoutDashboard,
   Users,
@@ -193,16 +194,14 @@ export default function SuperAdminPage() {
 
   // 4. Handle Super Admin Logout
   const handleAdminLogout = async () => {
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-      setCurrentUser(null);
-      setAdminData(null);
-      setUnauthorizedUser(null);
-      setLoginSuccess("");
-      setLoginError("");
-    } catch (err) {
-      console.error("Logout error", err);
-    }
+    setCurrentUser(null);
+    setAdminData(null);
+    setUnauthorizedUser(null);
+    setLoginSuccess("");
+    setLoginError("");
+    setAdminIdentifier("");
+    setAdminPassword("");
+    await performLogout("/admin");
   };
 
   // Toast feedback helper
@@ -476,7 +475,7 @@ export default function SuperAdminPage() {
               </div>
             )}
 
-            <form onSubmit={handleAdminLogin} className="space-y-4">
+            <form onSubmit={handleAdminLogin} autoComplete="off" className="space-y-4">
               <div>
                 <label className="block text-[11px] font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
                   Admin Email / Username *
@@ -487,6 +486,7 @@ export default function SuperAdminPage() {
                   </div>
                   <input
                     type="text"
+                    autoComplete="off"
                     required
                     value={adminIdentifier}
                     onChange={(e) => setAdminIdentifier(e.target.value)}
@@ -506,6 +506,7 @@ export default function SuperAdminPage() {
                   </div>
                   <input
                     type={showPassword ? "text" : "password"}
+                    autoComplete="off"
                     required
                     value={adminPassword}
                     onChange={(e) => setAdminPassword(e.target.value)}

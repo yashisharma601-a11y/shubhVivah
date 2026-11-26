@@ -145,6 +145,12 @@ export async function GET(request) {
       budget,
       enquiries,
       notifications,
+    }, {
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+        Pragma: "no-cache",
+        Expires: "0",
+      },
     });
   } catch (error) {
     if (error?.digest === "NEXT_PRERENDER_INTERRUPTED") {

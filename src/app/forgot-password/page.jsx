@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { clearClientAuthSession } from "@/lib/clientAuth";
 import {
   Sparkles,
   ArrowRight,
@@ -32,6 +33,19 @@ function ForgotPasswordForm() {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
+
+  // Unmount cleanup to clear OTP and passwords from component memory
+  useEffect(() => {
+    return () => {
+      setIdentifier("");
+      setOtp("");
+      setDevOtp("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setErrorMsg("");
+      setSuccessMsg("");
+    };
+  }, []);
 
   const handleRequestOtp = async (e) => {
     e.preventDefault();
@@ -112,6 +126,12 @@ function ForgotPasswordForm() {
         return;
       }
 
+      // Success: wipe sensitive passwords from memory
+      setNewPassword("");
+      setConfirmPassword("");
+      setOtp("");
+      setDevOtp("");
+
       setSuccessMsg("Password reset successfully! Redirecting you to login...");
       setTimeout(() => {
         router.push(`/login?email=${encodeURIComponent(identifier)}`);
@@ -175,7 +195,7 @@ function ForgotPasswordForm() {
           )}
 
           {step === 1 ? (
-            <form onSubmit={handleRequestOtp} className="space-y-4">
+            <form onSubmit={handleRequestOtp} autoComplete="off" className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
                   Registered Email or Mobile Number <span className="text-[#D6B875]">*</span>
@@ -211,7 +231,7 @@ function ForgotPasswordForm() {
               </button>
             </form>
           ) : (
-            <form onSubmit={handleResetPassword} className="space-y-4">
+            <form onSubmit={handleResetPassword} autoComplete="off" className="space-y-4">
               {/* OTP */}
               <div>
                 <label className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
@@ -239,6 +259,7 @@ function ForgotPasswordForm() {
                   </div>
                   <input
                     type={showPassword ? "text" : "password"}
+                    autoComplete="new-password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Enter at least 6 characters"
@@ -266,6 +287,7 @@ function ForgotPasswordForm() {
                   </div>
                   <input
                     type={showPassword ? "text" : "password"}
+                    autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter new password"

@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
+import { clearClientAuthSession } from "@/lib/clientAuth";
 import {
   Heart,
   Store,
@@ -49,6 +50,22 @@ function LoginForm() {
         : "")
   );
 
+  // Clear residual client authentication and temporary caches when opening login page
+  // and completely purge sensitive credentials and form state when navigating away (unmount)
+  useEffect(() => {
+    // Purge temporary auth tokens or residual draft keys on mount
+    clearClientAuthSession();
+
+    return () => {
+      // Unmount cleanup: reset sensitive form data from component memory
+      setIdentifier("");
+      setPassword("");
+      setFieldErrors({});
+      setErrorMsg("");
+      setSuccessMsg("");
+    };
+  }, []);
+
   const validateInputs = () => {
     const errors = {};
     const trimmed = identifier.trim();
@@ -73,6 +90,8 @@ function LoginForm() {
 
   const handleRoleChange = (role) => {
     setUserType(role);
+    setIdentifier("");
+    setPassword("");
     setErrorMsg("");
     setFieldErrors({});
   };
@@ -108,7 +127,11 @@ function LoginForm() {
         return;
       }
 
-      // Success
+      // Success: immediately wipe credentials from state memory
+      setPassword("");
+      setIdentifier("");
+      setFieldErrors({});
+
       setSuccessMsg("Authentication successful! Welcome back to ShubhVivah. Redirecting...");
 
       const effectiveType = (data.actualType || userType || "couple").toLowerCase();
@@ -292,7 +315,7 @@ function LoginForm() {
           )}
 
           {/* Form */}
-          <form onSubmit={handleLogin} className="space-y-4" noValidate>
+          <form onSubmit={handleLogin} className="space-y-4" noValidate autoComplete="off">
             {/* Identifier (Email / Mobile) */}
             <div>
               <label className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
@@ -304,6 +327,7 @@ function LoginForm() {
                 </div>
                 <input
                   type="text"
+                  autoComplete="off"
                   value={identifier}
                   onChange={(e) => {
                     setIdentifier(e.target.value);
@@ -336,6 +360,7 @@ function LoginForm() {
                 </div>
                 <input
                   type={showPassword ? "text" : "password"}
+                  autoComplete="off"
                   value={password}
                   onChange={(e) => {
                     setPassword(e.target.value);

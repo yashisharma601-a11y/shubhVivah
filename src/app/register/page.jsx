@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
+import { clearClientAuthSession } from "@/lib/clientAuth";
 import {
   validateName,
   validatePhone,
@@ -321,6 +322,150 @@ function RegisterContent() {
 
     termsAccepted: false,
   });
+
+  // Purge residual auth tokens on mount and clean up all sensitive registration form state on unmount
+  useEffect(() => {
+    clearClientAuthSession();
+
+    return () => {
+      // Clean component state memory when user navigates away from register page
+      setCoupleData({
+        firstName: "",
+        lastName: "",
+        email: "",
+        phone: "",
+        alternatePhone: "",
+        password: "",
+        confirmPassword: "",
+        avatarUrl: "",
+        userRole: "Bride",
+        brideName: "",
+        groomName: "",
+        weddingDate: "",
+        dateNotFinalized: false,
+        isDateFlexible: "No",
+        weddingLocation: "",
+        country: "India",
+        state: "Rajasthan",
+        city: "Jaipur",
+        guestCount: "300 - 500 Guests",
+        weddingBudget: "₹15 Lakhs - ₹30 Lakhs",
+        weddingFunctions: ["Haldi", "Mehndi", "Sangeet", "Wedding Ceremony", "Reception"],
+        servicesRequired: ["Wedding Venue", "Photography", "Makeup Artist", "Decoration", "Catering"],
+        preferredVendorCity: "Jaipur",
+        estimatedBudgetPerService: "₹50,00,000 per vendor category",
+        preferredContactMethod: "WhatsApp",
+        additionalRequirements: "",
+        fullAddress: "",
+        pincode: "",
+        termsAccepted: false,
+      });
+      setSellerData({
+        firstName: "",
+        lastName: "",
+        email: "",
+        phone: "",
+        alternateContact: "",
+        password: "",
+        confirmPassword: "",
+        businessName: "",
+        sellerType: "Individual",
+        businessCategory: "Bridal Lehengas",
+        businessDescription: "",
+        yearOfEstablishment: "",
+        gstNumber: "",
+        panNumber: "",
+        websiteUrl: "",
+        instagramUrl: "",
+        facebookUrl: "",
+        productCategories: [],
+        productName: "",
+        productCategory: "",
+        productDescription: "",
+        productPrice: "",
+        discountPrice: "",
+        stockAvailability: "",
+        productVariants: "",
+        customizationAvailable: false,
+        madeToOrder: false,
+        deliveryAvailable: false,
+        deliveryLocations: "",
+        returnPolicy: "",
+        productImages: [],
+        country: "India",
+        state: "Rajasthan",
+        city: "Jaipur",
+        fullAddress: "",
+        pincode: "",
+        storeAddress: "",
+        businessLogoUrl: "",
+        idProofUrl: "",
+        businessProofUrl: "",
+        gstCertificateUrl: "",
+        termsAccepted: false,
+      });
+      setVendorData({
+        firstName: "",
+        lastName: "",
+        email: "",
+        phone: "",
+        alternateContact: "",
+        password: "",
+        confirmPassword: "",
+        businessName: "",
+        vendorType: "Individual",
+        vendorCategory: "Wedding Photographer",
+        vendorCategories: [],
+        businessDescription: "",
+        experienceYears: "",
+        yearOfEstablishment: "",
+        teamSize: "",
+        gstNumber: "",
+        panNumber: "",
+        websiteUrl: "",
+        instagramUrl: "",
+        facebookUrl: "",
+        youtubeUrl: "",
+        serviceName: "",
+        serviceDescription: "",
+        servicesOffered: "",
+        startingPrice: "",
+        maxPrice: "",
+        pricingType: "Per Event",
+        packagesAvailable: false,
+        packageName: "",
+        packageDescription: "",
+        packagePrice: "",
+        packageInclusions: "",
+        customizationAvailable: false,
+        advanceBookingAmount: "",
+        cancellationPolicy: "",
+        country: "India",
+        state: "Rajasthan",
+        city: "Jaipur",
+        businessAddress: "",
+        pincode: "",
+        serviceAreas: "",
+        destinationWeddingServices: "No",
+        outstationWeddingAvailability: "No",
+        travelCharges: "",
+        bookingAvailability: "",
+        advanceBookingRequired: "No",
+        vendorEventDate: "",
+        businessLogoUrl: "",
+        portfolioImages: [],
+        previousWorkUrl: "",
+        portfolioWebsiteUrl: "",
+        idProofUrl: "",
+        businessProofUrl: "",
+        gstCertificateUrl: "",
+        addressProofUrl: "",
+        termsAccepted: false,
+      });
+      setErrorMsg("");
+      setSuccessMsg("");
+    };
+  }, []);
 
   // State / City Helper
   const currentStates = Object.keys(INDIAN_STATES_CITIES);
@@ -718,6 +863,11 @@ function RegisterContent() {
       setSuccessMsg(
         "Registration Successful! Your ShubhVivah account has been created. Please log in to explore wedding services."
       );
+
+      // Purge sensitive registration passwords from state memory
+      setCoupleData((prev) => ({ ...prev, password: "", confirmPassword: "" }));
+      setSellerData((prev) => ({ ...prev, password: "", confirmPassword: "" }));
+      setVendorData((prev) => ({ ...prev, password: "", confirmPassword: "" }));
 
       const targetLoginRoute =
         data.redirectUrl ||
@@ -1187,6 +1337,7 @@ function RegisterContent() {
                 <div className="relative">
                   <input
                     type={showPassword ? "text" : "password"}
+                    autoComplete="new-password"
                     required
                     placeholder="Create secure password"
                     value={
@@ -1221,6 +1372,7 @@ function RegisterContent() {
                 <div className="relative">
                   <input
                     type={showConfirmPassword ? "text" : "password"}
+                    autoComplete="new-password"
                     required
                     placeholder="Re-type password"
                     value={

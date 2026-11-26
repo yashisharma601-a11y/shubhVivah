@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { clearClientAuthSession } from "@/lib/clientAuth";
 import {
   validateName,
   validatePhone,
@@ -151,6 +152,16 @@ export default function VendorRegisterPage() {
   const logoInputRef = useRef(null);
   const coverInputRef = useRef(null);
   const portfolioInputRef = useRef(null);
+
+  // Clear residual client auth on mount and purge temporary form state on unmount
+  useEffect(() => {
+    clearClientAuthSession();
+
+    return () => {
+      // Unmount cleanup: reset all registration form state
+      handleReset();
+    };
+  }, []);
 
   // Handle Input Changes
   const handleChange = (e) => {
@@ -551,7 +562,7 @@ export default function VendorRegisterPage() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} noValidate className="space-y-12">
+            <form onSubmit={handleSubmit} noValidate autoComplete="off" className="space-y-12">
               {/* ========================================================= */}
               {/* SECTION 1: BUSINESS INFORMATION */}
               {/* ========================================================= */}

@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { performLogout } from "@/lib/clientAuth";
 import {
   Heart,
   Calendar,
@@ -191,16 +192,19 @@ function CoupleDashboardContent() {
       }
     }
     checkAuth();
+
+    return () => {
+      // Clear private user and dashboard state on unmount
+      setUser(null);
+      setDashboardData(null);
+    };
   }, [router]);
 
   // 3. Logout
   const handleLogout = async () => {
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-      router.push("/login?type=couple");
-    } catch {
-      router.push("/login");
-    }
+    setUser(null);
+    setDashboardData(null);
+    await performLogout("/login?type=couple");
   };
 
   // 4. Update Profile

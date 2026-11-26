@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
+import { performLogout } from "@/lib/clientAuth";
 import {
   Menu,
   X,
@@ -98,14 +99,9 @@ export default function Navbar() {
   }, [pathname]);
 
   const handleLogout = async () => {
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-    } catch {
-      // ignore
-    }
     setCurrentUser(null);
     closeMenu();
-    window.location.href = "/login";
+    await performLogout("/login");
   };
 
   const closeMenu = () => {

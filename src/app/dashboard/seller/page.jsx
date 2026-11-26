@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { performLogout } from "@/lib/clientAuth";
 import {
   Store,
   Package,
@@ -208,16 +209,19 @@ function SellerDashboardContent() {
       }
     }
     checkAuth();
+
+    return () => {
+      // Clear seller state on unmount
+      setUser(null);
+      setSellerData(null);
+    };
   }, [router]);
 
   // 3. Logout
   const handleLogout = async () => {
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-      router.push("/login?type=seller");
-    } catch {
-      router.push("/login");
-    }
+    setUser(null);
+    setSellerData(null);
+    await performLogout("/login?type=seller");
   };
 
   // 4. Profile Save

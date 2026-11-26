@@ -5,14 +5,13 @@ import {
   Mail,
   Phone,
   Heart,
-  Sparkles,
 } from "lucide-react";
 
 export default function Footer() {
   return (
     <footer className="border-t border-[#665038] bg-[#241321] text-[#F8F1E5]">
-      {/* Antique Gold Top Accent Line */}
-      <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-[#B08D45] to-transparent" />
+      {/* Top Accent Line */}
+      <div className="h-[1px] w-full bg-gradient-to-r from-transparent via-[#665038] to-transparent" />
 
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 sm:py-16 lg:px-8">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-5">
@@ -40,7 +39,7 @@ export default function Footer() {
                 href="https://instagram.com"
                 target="_blank"
                 rel="noreferrer"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#665038] bg-[#321B30] text-[#D6B875] transition-all hover:border-[#B08D45] hover:bg-[#3A2638] hover:text-[#F8F1E5]"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#665038] bg-[#321B30] text-[#C9BBAF] transition-all hover:border-[#C9BBAF] hover:bg-[#3A2638] hover:text-[#F8F1E5]"
                 aria-label="Instagram"
               >
                 <svg className="h-4 w-4 fill-current" viewBox="0 0 24 24">
@@ -52,7 +51,7 @@ export default function Footer() {
                 href="https://facebook.com"
                 target="_blank"
                 rel="noreferrer"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#665038] bg-[#321B30] text-[#D6B875] transition-all hover:border-[#B08D45] hover:bg-[#3A2638] hover:text-[#F8F1E5]"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#665038] bg-[#321B30] text-[#C9BBAF] transition-all hover:border-[#C9BBAF] hover:bg-[#3A2638] hover:text-[#F8F1E5]"
                 aria-label="Facebook"
               >
                 <svg className="h-4 w-4 fill-current" viewBox="0 0 24 24">
@@ -64,7 +63,7 @@ export default function Footer() {
                 href="https://youtube.com"
                 target="_blank"
                 rel="noreferrer"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#665038] bg-[#321B30] text-[#D6B875] transition-all hover:border-[#B08D45] hover:bg-[#3A2638] hover:text-[#F8F1E5]"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#665038] bg-[#321B30] text-[#C9BBAF] transition-all hover:border-[#C9BBAF] hover:bg-[#3A2638] hover:text-[#F8F1E5]"
                 aria-label="YouTube"
               >
                 <svg className="h-4 w-4 fill-current" viewBox="0 0 24 24">
@@ -83,7 +82,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/"
-                  className="text-[#C9BBAF] transition-colors hover:text-[#D6B875]"
+                  className="text-[#C9BBAF] transition-colors hover:text-[#F8F1E5]"
                 >
                   Home
                 </Link>
@@ -91,7 +90,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/venues"
-                  className="text-[#C9BBAF] transition-colors hover:text-[#D6B875]"
+                  className="text-[#C9BBAF] transition-colors hover:text-[#F8F1E5]"
                 >
                   Wedding Venues
                 </Link>
@@ -99,7 +98,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/vendors"
-                  className="text-[#C9BBAF] transition-colors hover:text-[#D6B875]"
+                  className="text-[#C9BBAF] transition-colors hover:text-[#F8F1E5]"
                 >
                   Wedding Vendors
                 </Link>
@@ -107,7 +106,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/real-weddings"
-                  className="text-[#C9BBAF] transition-colors hover:text-[#D6B875]"
+                  className="text-[#C9BBAF] transition-colors hover:text-[#F8F1E5]"
                 >
                   Real Weddings
                 </Link>
@@ -115,7 +114,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/login"
-                  className="text-[#C9BBAF] transition-colors hover:text-[#D6B875]"
+                  className="text-[#C9BBAF] transition-colors hover:text-[#F8F1E5]"
                 >
                   Member Login
                 </Link>
@@ -123,7 +122,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/register"
-                  className="text-[#C9BBAF] transition-colors hover:text-[#D6B875]"
+                  className="text-[#C9BBAF] transition-colors hover:text-[#F8F1E5]"
                 >
                   Create Account
                 </Link>
@@ -131,7 +130,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/blog"
-                  className="text-[#C9BBAF] transition-colors hover:text-[#D6B875]"
+                  className="text-[#C9BBAF] transition-colors hover:text-[#F8F1E5]"
                 >
                   Wedding Inspiration Blog
                 </Link>
@@ -148,7 +147,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/wedding-vendors/wedding-photography"
-                  className="text-[#C9BBAF] transition-colors hover:text-[#D6B875]"
+                  className="text-[#C9BBAF] transition-colors hover:text-[#F8F1E5]"
                 >
                   Wedding Photographers
                 </Link>
@@ -156,7 +155,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/wedding-vendors/bridal-makeup-artist"
-                  className="text-[#C9BBAF] transition-colors hover:text-[#D6B875]"
+                  className="text-[#C9BBAF] transition-colors hover:text-[#F8F1E5]"
                 >
                   Bridal Makeup
                 </Link>
@@ -164,7 +163,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/wedding-vendors/decoration"
-                  className="text-[#C9BBAF] transition-colors hover:text-[#D6B875]"
+                  className="text-[#C9BBAF] transition-colors hover:text-[#F8F1E5]"
                 >
                   Mandap &amp; Theme Decor
                 </Link>
@@ -172,7 +171,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/wedding-vendors/wedding-planner"
-                  className="text-[#C9BBAF] transition-colors hover:text-[#D6B875]"
+                  className="text-[#C9BBAF] transition-colors hover:text-[#F8F1E5]"
                 >
                   Wedding Planners
                 </Link>
@@ -180,7 +179,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/wedding-vendors/bridal-groom-wear"
-                  className="text-[#C9BBAF] transition-colors hover:text-[#D6B875]"
+                  className="text-[#C9BBAF] transition-colors hover:text-[#F8F1E5]"
                 >
                   Bridal &amp; Groom Wear
                 </Link>
@@ -188,7 +187,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/wedding-vendors/mehndi-artist"
-                  className="text-[#C9BBAF] transition-colors hover:text-[#D6B875]"
+                  className="text-[#C9BBAF] transition-colors hover:text-[#F8F1E5]"
                 >
                   Mehndi Artists
                 </Link>
@@ -196,7 +195,7 @@ export default function Footer() {
               <li>
                 <Link
                   href="/venues/heritage-palaces"
-                  className="text-[#C9BBAF] transition-colors hover:text-[#D6B875]"
+                  className="text-[#C9BBAF] transition-colors hover:text-[#F8F1E5]"
                 >
                   Heritage Palaces &amp; Forts
                 </Link>
@@ -204,10 +203,9 @@ export default function Footer() {
               <li>
                 <Link
                   href="/vendors/register"
-                  className="inline-flex items-center gap-1 text-[#C9BBAF] transition-colors hover:text-[#D6B875]"
+                  className="text-[#C9BBAF] transition-colors hover:text-[#F8F1E5]"
                 >
-                  <Sparkles size={14} className="text-[#C9BBAF]" />
-                  <span>Join as a Vendor</span>
+                  Join as a Vendor
                 </Link>
               </li>
             </ul>

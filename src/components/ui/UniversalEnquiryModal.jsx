@@ -24,6 +24,20 @@ export default function UniversalEnquiryModal({
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
+  const handleModalClose = () => {
+    setFormData({
+      name: "",
+      phone: "",
+      email: "",
+      date: "",
+      guests: "250",
+      message: "",
+    });
+    setErrors({});
+    setSubmitted(false);
+    onClose();
+  };
+
   if (!isOpen || !target) return null;
 
   const handleBlur = (field, value, type) => {
@@ -113,7 +127,7 @@ export default function UniversalEnquiryModal({
       <div className="relative w-full max-w-lg rounded-3xl border border-[#665038] bg-[#2A1325] p-6 sm:p-8 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
         <button
           type="button"
-          onClick={onClose}
+          onClick={handleModalClose}
           className="absolute right-4 top-4 text-[#C9BBAF] hover:text-[#F8F1E5] transition-colors p-1 rounded-full hover:bg-white/5"
           aria-label="Close modal"
         >
@@ -142,7 +156,7 @@ export default function UniversalEnquiryModal({
             </p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} noValidate className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate autoComplete="off" className="space-y-4">
             {errors.general && (
               <div className="p-3 bg-rose-950/40 border border-rose-500/40 rounded-xl text-xs text-rose-300 flex items-center gap-2">
                 <AlertCircle size={14} className="shrink-0 text-rose-400" />

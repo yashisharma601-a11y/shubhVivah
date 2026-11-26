@@ -2,16 +2,22 @@ import { NextResponse } from "next/server";
 import { verifySessionToken } from "@/lib/auth";
 import { findUserById } from "@/lib/db";
 
+const NO_CACHE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+  Pragma: "no-cache",
+  Expires: "0",
+};
+
 export async function GET(request) {
   try {
     const cookie = request.cookies.get("shubhvivah_session");
     if (!cookie || !cookie.value) {
-      return NextResponse.json({ authenticated: false, user: null }, { status: 200 });
+      return NextResponse.json({ authenticated: false, user: null }, { status: 200, headers: NO_CACHE_HEADERS });
     }
 
     const payload = verifySessionToken(cookie.value);
     if (!payload) {
-      return NextResponse.json({ authenticated: false, user: null }, { status: 200 });
+      return NextResponse.json({ authenticated: false, user: null }, { status: 200, headers: NO_CACHE_HEADERS });
     }
 
     // Retrieve fresh user info from store
@@ -43,9 +49,9 @@ export async function GET(request) {
         experience_years: userSource.experience_years || 0,
         status: userSource.status || "active",
       },
-    });
+    }, { headers: NO_CACHE_HEADERS });
   } catch (err) {
-    return NextResponse.json({ authenticated: false, user: null }, { status: 200 });
+    return NextResponse.json({ authenticated: false, user: null }, { status: 200, headers: NO_CACHE_HEADERS });
   }
 }
 

@@ -113,7 +113,13 @@ export default function GuestSignupPopup() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen]);
 
-  const handleClose = () => {
+  const handleClose = (e) => {
+    if (e && e.stopPropagation) {
+      e.stopPropagation();
+    }
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
     setIsOpen(false);
   };
 
