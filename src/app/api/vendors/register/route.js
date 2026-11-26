@@ -3,6 +3,7 @@ import fs from "fs/promises";
 import path from "path";
 import { saveVendorRegistration } from "@/lib/db";
 import { validateName, validatePhone, validateEmail } from "@/lib/validations/formValidation";
+import { validateCategorySpecificFields } from "@/lib/dynamicVendorCategories";
 
 // Helper to sanitize filenames
 function sanitizeFileName(name) {
@@ -57,16 +58,44 @@ export async function POST(request) {
     const address = formData.get("address")?.trim();
     const pincode = formData.get("pincode")?.trim();
 
-    const servicesOffered = formData.get("services_offered")?.trim();
-    const startingPrice = formData.get("starting_price")?.trim();
+    // Extract category-specific data
+    let categoryData = {};
+    const categoryDataRaw = formData.get("category_data");
+    if (categoryDataRaw) {
+      try {
+        categoryData = JSON.parse(categoryDataRaw);
+      } catch (err) {
+        console.warn("Failed to parse category_data:", err);
+      }
+    }
+
+    const servicesOffered =
+      formData.get("services_offered")?.trim() ||
+      (Array.isArray(categoryData.makeup_services) ? categoryData.makeup_services.join(", ") : "") ||
+      (Array.isArray(categoryData.photography_services) ? categoryData.photography_services.join(", ") : "") ||
+      (Array.isArray(categoryData.cuisines_offered) ? categoryData.cuisines_offered.join(", ") : "") ||
+      (Array.isArray(categoryData.planning_services) ? categoryData.planning_services.join(", ") : "") ||
+      (Array.isArray(categoryData.decor_specialties) ? categoryData.decor_specialties.join(", ") : "") ||
+      (Array.isArray(categoryData.mehndi_styles) ? categoryData.mehndi_styles.join(", ") : "") ||
+      (Array.isArray(categoryData.apparel_types) ? categoryData.apparel_types.join(", ") : "") ||
+      (Array.isArray(categoryData.entertainment_services) ? categoryData.entertainment_services.join(", ") : "") ||
+      categoryData.services_offered ||
+      "";
+
+    const startingPrice =
+      formData.get("starting_price")?.trim() ||
+      categoryData.starting_price ||
+      categoryData.veg_plate_price ||
+      "";
+
     const pricingType = formData.get("pricing_type")?.trim() || "Starting From";
-    const serviceAreas = formData.get("service_areas")?.trim() || "";
-    const experienceYears = formData.get("experience_years") || 0;
-    const weddingsCompleted = formData.get("weddings_completed") || 0;
+    const serviceAreas = formData.get("service_areas")?.trim() || categoryData.service_areas || "";
+    const experienceYears = formData.get("experience_years") || categoryData.experience_years || 0;
+    const weddingsCompleted = formData.get("weddings_completed") || categoryData.weddings_completed || 0;
 
     const instagramUrl = formData.get("instagram_url")?.trim() || "";
     const facebookUrl = formData.get("facebook_url")?.trim() || "";
-    const youtubeUrl = formData.get("youtube_url")?.trim() || "";
+    const youtubeUrl = formData.get("youtube_url")?.trim() || categoryData.video_reel_url || "";
 
     const workingHours = formData.get("working_hours")?.trim() || "";
     const availability = formData.get("availability")?.trim() || "";
@@ -98,8 +127,14 @@ export async function POST(request) {
     if (!pincode || !/^\d{6}$/.test(pincode.replace(/\s/g, ""))) {
       return NextResponse.json({ error: "Valid 6-digit PIN code is required" }, { status: 400 });
     }
-    if (!servicesOffered) return NextResponse.json({ error: "Services offered is required" }, { status: 400 });
-    if (!startingPrice) return NextResponse.json({ error: "Starting package price is required" }, { status: 400 });
+
+    // Validate category specific required fields
+    const categorySpecificErrors = validateCategorySpecificFields(category, categoryData);
+    if (Object.keys(categorySpecificErrors).length > 0) {
+      const firstErrKey = Object.keys(categorySpecificErrors)[0];
+      return NextResponse.json({ error: categorySpecificErrors[firstErrKey] }, { status: 400 });
+    }
+
     if (!termsAccepted) return NextResponse.json({ error: "Terms and conditions must be accepted" }, { status: 400 });
 
     // 3. Process Uploaded Files
@@ -122,6 +157,7 @@ export async function POST(request) {
     const vendorPayload = {
       business_name: businessName,
       category,
+      category_data: categoryData,
       owner_name: ownerName,
       email,
       phone,

@@ -25,7 +25,7 @@ function ForgotPasswordForm() {
   const [step, setStep] = useState(1); // 1: Request OTP, 2: Enter OTP & New Password
   const [identifier, setIdentifier] = useState(initialIdentifier);
   const [otp, setOtp] = useState("");
-  const [devOtp, setDevOtp] = useState("");
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -34,12 +34,20 @@ function ForgotPasswordForm() {
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
-  // Unmount cleanup to clear OTP and passwords from component memory
+  // Countdown timer for Resend OTP button
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const interval = setInterval(() => {
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [resendCooldown]);
+
+  // Unmount cleanup to clear sensitive inputs from component memory
   useEffect(() => {
     return () => {
       setIdentifier("");
       setOtp("");
-      setDevOtp("");
       setNewPassword("");
       setConfirmPassword("");
       setErrorMsg("");
@@ -48,7 +56,8 @@ function ForgotPasswordForm() {
   }, []);
 
   const handleRequestOtp = async (e) => {
-    e.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
+    if (resendCooldown > 0 && step === 2) return;
     setErrorMsg("");
     setSuccessMsg("");
 
@@ -69,17 +78,14 @@ function ForgotPasswordForm() {
       const data = await res.json();
 
       if (!res.ok || !data.success) {
-        setErrorMsg(data.message || "No account found with this information.");
+        setErrorMsg(data.message || "Failed to process request. Please try again.");
         setLoading(false);
         return;
       }
 
-      setDevOtp(data.dev_otp || "");
-      if (data.dev_otp) {
-        setOtp(data.dev_otp); // Auto-fill for seamless user testing experience
-      }
-      setSuccessMsg(data.message || "Verification code sent to your registered contact.");
+      setSuccessMsg(data.message || "A secure 6-digit OTP has been sent to your registered email.");
       setStep(2);
+      setResendCooldown(60);
       setLoading(false);
     } catch {
       setErrorMsg("Network error. Please try again.");
@@ -93,7 +99,7 @@ function ForgotPasswordForm() {
     setSuccessMsg("");
 
     if (!otp.trim()) {
-      setErrorMsg("Please enter the 6-digit verification code.");
+      setErrorMsg("Please enter the 6-digit verification code sent to your email.");
       return;
     }
     if (newPassword.length < 6) {
@@ -130,7 +136,6 @@ function ForgotPasswordForm() {
       setNewPassword("");
       setConfirmPassword("");
       setOtp("");
-      setDevOtp("");
 
       setSuccessMsg("Password reset successfully! Redirecting you to login...");
       setTimeout(() => {
@@ -175,14 +180,6 @@ function ForgotPasswordForm() {
             <div className="mb-5 flex items-start gap-3 rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-3.5 text-xs text-emerald-200 animate-in fade-in">
               <CheckCircle2 size={16} className="text-emerald-400 shrink-0 mt-0.5" />
               <span>{successMsg}</span>
-            </div>
-          )}
-
-          {/* Dev OTP Helper Box */}
-          {devOtp && step === 2 && (
-            <div className="mb-5 rounded-xl border border-[#B08D45]/50 bg-[#241321] p-3 text-xs text-[#D6B875] flex items-center justify-between">
-              <span>Demo OTP Code: <strong>{devOtp}</strong></span>
-              <span className="text-[10px] text-[#C9BBAF] uppercase tracking-wider">Valid 15m</span>
             </div>
           )}
 
@@ -242,10 +239,14 @@ function ForgotPasswordForm() {
                   maxLength={6}
                   value={otp}
                   onChange={(e) => setOtp(e.target.value.replace(/[^0-9]/g, ""))}
-                  placeholder="e.g. 123456"
+                  placeholder="Enter 6-digit code"
                   required
+                  autoFocus
                   className="w-full tracking-widest text-center text-lg font-mono font-bold rounded-xl border border-[#665038] bg-[#241321] py-2.5 px-4 text-[#F8F1E5] placeholder-[#C9BBAF]/40 outline-none transition-colors focus:border-[#D6B875] focus:ring-1 focus:ring-[#D6B875]"
                 />
+                <p className="mt-1 text-[11px] text-[#C9BBAF]">
+                  Please check your registered email inbox for the 6-digit verification code. Code expires in 5 minutes.
+                </p>
               </div>
 
               {/* New Password */}
@@ -303,19 +304,22 @@ function ForgotPasswordForm() {
                   onClick={() => {
                     setStep(1);
                     setOtp("");
-                    setDevOtp("");
+                    setResendCooldown(0);
+                    setErrorMsg("");
+                    setSuccessMsg("");
                   }}
-                  className="text-[#C9BBAF] hover:text-[#D6B875] underline"
+                  className="text-[#C9BBAF] hover:text-[#D6B875] underline transition-colors"
                 >
                   Change Email / Mobile
                 </button>
 
                 <button suppressHydrationWarning
                   type="button"
+                  disabled={resendCooldown > 0 || loading}
                   onClick={handleRequestOtp}
-                  className="text-[#D6B875] hover:text-white underline font-semibold"
+                  className="text-[#D6B875] hover:text-white underline font-semibold disabled:text-[#C9BBAF]/50 disabled:no-underline disabled:cursor-not-allowed transition-colors"
                 >
-                  Resend OTP
+                  {resendCooldown > 0 ? `Resend OTP (${resendCooldown}s)` : "Resend OTP"}
                 </button>
               </div>
 

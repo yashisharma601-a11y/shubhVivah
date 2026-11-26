@@ -3,6 +3,7 @@ import pg from "pg";
 import fs from "fs/promises";
 import path from "path";
 import { hashPassword } from "./auth.js";
+import { verifyOtp } from "./otp.js";
 
 // Database Configuration (Supports PostgreSQL 18 & MySQL)
 const rawDbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || "";
@@ -538,23 +539,61 @@ export async function updateUserPassword(userId, password_hash, salt) {
   if (userIdx !== -1) {
     users[userIdx].password_hash = password_hash;
     users[userIdx].salt = salt;
-    users[userIdx].reset_otp = null;
+    users[userIdx].reset_otp_hash = null;
+    users[userIdx].reset_otp_salt = null;
     users[userIdx].reset_otp_expires = null;
+    users[userIdx].reset_otp_sent_at = null;
+    delete users[userIdx].reset_otp;
     users[userIdx].updated_at = new Date().toISOString();
     await writeJsonFile("users.json", users);
   }
   return true;
 }
 
-export async function setUserResetOtp(userId, otp, expiresAt) {
+export async function setUserResetOtp(userId, otpHash, salt, expiresAt) {
   const users = await readJsonFile("users.json");
   const userIdx = users.findIndex((u) => u.id === Number(userId));
   if (userIdx !== -1) {
-    users[userIdx].reset_otp = otp;
+    users[userIdx].reset_otp_hash = otpHash;
+    users[userIdx].reset_otp_salt = salt;
     users[userIdx].reset_otp_expires = expiresAt.toISOString();
+    users[userIdx].reset_otp_sent_at = new Date().toISOString();
+    delete users[userIdx].reset_otp;
     await writeJsonFile("users.json", users);
   }
   return true;
+}
+
+export async function verifyUserResetOtp(userId, enteredOtp) {
+  const users = await readJsonFile("users.json");
+  const user = users.find((u) => u.id === Number(userId));
+  if (!user) {
+    return { isValid: false, message: "User account not found." };
+  }
+
+  if (!user.reset_otp_hash || !user.reset_otp_salt) {
+    return {
+      isValid: false,
+      message: "No active password reset request found. Please request a new OTP.",
+    };
+  }
+
+  if (!user.reset_otp_expires || Date.now() > new Date(user.reset_otp_expires).getTime()) {
+    return {
+      isValid: false,
+      message: "Verification code has expired (5-minute limit). Please request a new OTP.",
+    };
+  }
+
+  const isMatch = verifyOtp(enteredOtp, user.reset_otp_hash, user.reset_otp_salt);
+  if (!isMatch) {
+    return {
+      isValid: false,
+      message: "Invalid verification code. Please check your email and enter the correct 6-digit OTP.",
+    };
+  }
+
+  return { isValid: true };
 }
 
 // -------------------------------------------------------------

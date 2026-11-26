@@ -145,18 +145,18 @@ function LoginForm() {
         !redirectParam.startsWith("/register") &&
         !redirectParam.startsWith("/api");
 
-      // Couple/Customer users go to homepage or the originally requested page.
-      // Seller and Vendor go to their respective dashboards.
+      // When any user (couple, seller, vendor) logs in, direct them straight to their respective dashboard
       const defaultRoleDestination =
         effectiveType === "seller"
           ? "/dashboard/seller"
           : effectiveType === "vendor"
           ? "/dashboard/vendor"
-          : "/";
+          : "/dashboard/couple";
 
-      const finalDestination = isSafeRedirect
-        ? redirectParam
-        : data.redirectUrl || defaultRoleDestination;
+      const finalDestination =
+        isSafeRedirect && redirectParam !== "/"
+          ? redirectParam
+          : data.redirectUrl || defaultRoleDestination;
 
       setTimeout(() => {
         router.push(finalDestination);

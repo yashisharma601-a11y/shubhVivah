@@ -42,7 +42,6 @@ export async function POST(request) {
       return NextResponse.json({
         success: true,
         message: `OTP sent successfully to ${cleanTarget}.`,
-        dev_otp: generatedOtp, // For quick testing and seamless demo
       });
     }
 

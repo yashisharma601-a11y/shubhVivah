@@ -105,6 +105,7 @@ export async function POST(request) {
       previousWorkUrl,
       portfolioWebsiteUrl,
       addressProofUrl,
+      category_data,
     } = body;
 
     // 1. Role validation
@@ -195,6 +196,7 @@ export async function POST(request) {
       user_type: normalizedRole,
       business_name: businessName || null,
       category: normalizedRole === "vendor" ? (vendorCategory || (Array.isArray(vendorCategories) ? vendorCategories[0] : null)) : normalizedRole === "seller" ? businessCategory : null,
+      category_data: category_data || null,
       city: city || weddingLocation || null,
       state: state || null,
       country: country || "India",
@@ -347,6 +349,7 @@ export async function POST(request) {
         maxPrice: maxPrice || "",
         pricingType: pricingType || "Per Event",
         businessLogoUrl: businessLogoUrl || null,
+        category_data: category_data || null,
       });
 
       if (serviceName || servicesOffered) {

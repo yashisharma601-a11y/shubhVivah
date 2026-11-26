@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { performLogout } from "@/lib/clientAuth";
+import { formatCategoryDetailsForDisplay } from "@/lib/dynamicVendorCategories";
 import {
   Briefcase,
   Layers,
@@ -1291,6 +1292,37 @@ function VendorDashboardContent() {
                           {profileForm.bio ||
                             "Specializing in royal Rajasthani palace weddings, candid bridal portraits, multi-day cinematic wedding documentaries, and pre-wedding shoots with drone coverage."}
                         </p>
+                      </div>
+
+                      {/* Dynamic Category-Specific Specifications Card */}
+                      <div className="p-5 rounded-2xl bg-[#1A0B18] border border-[#B08D45]/40 space-y-3 md:col-span-3">
+                        <div className="flex items-center justify-between border-b border-[#665038]/50 pb-2.5">
+                          <span className="text-xs font-bold text-[#E5C583] uppercase tracking-wider flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 text-[#B08D45]" />
+                            <span>{user?.category || profileForm.category || "Wedding Pro"} Specifications</span>
+                          </span>
+                          <span className="text-[10px] text-[#C9BBAF]">Category-Tailored Profile</span>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                          {formatCategoryDetailsForDisplay(
+                            user?.category || profileForm.category,
+                            user?.category_data || user || profileForm
+                          ).length > 0 ? (
+                            formatCategoryDetailsForDisplay(
+                              user?.category || profileForm.category,
+                              user?.category_data || user || profileForm
+                            ).map((item) => (
+                              <div key={item.name} className="p-3 rounded-xl bg-[#241321] border border-[#665038]/30 space-y-0.5">
+                                <span className="text-[10px] text-[#B08D45] uppercase font-semibold">{item.label}</span>
+                                <p className="text-xs font-medium text-[#F8F1E5]">{item.value}</p>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="col-span-3 text-xs text-[#C9BBAF] py-2">
+                              Category specifications will appear here once saved in registration or services.
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>

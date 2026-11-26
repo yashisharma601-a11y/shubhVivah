@@ -10,8 +10,14 @@ import {
   validateEmail,
   sanitizePhoneInput,
   sanitizeNameInput,
-  VALIDATION_MESSAGES,
 } from "@/lib/validations/formValidation";
+import {
+  VENDOR_CATEGORIES,
+  getCategoryConfig,
+  getCategorySpecificDefaults,
+  validateCategorySpecificFields,
+  formatCategoryDetailsForDisplay,
+} from "@/lib/dynamicVendorCategories";
 import {
   Store,
   Sparkles,
@@ -23,7 +29,6 @@ import {
   MapPin,
   IndianRupee,
   Clock,
-  CalendarCheck,
   Upload,
   Image as ImageIcon,
   CheckCircle2,
@@ -32,33 +37,11 @@ import {
   ArrowRight,
   ShieldCheck,
   Award,
-  Users2,
-  HelpCircle,
   Check,
+  Tag,
+  Layers,
+  ChevronDown,
 } from "lucide-react";
-
-const CATEGORIES = [
-  "Wedding Planner",
-  "Wedding Photographer",
-  "Wedding Videographer",
-  "Makeup Artist",
-  "Mehndi Artist",
-  "Wedding Decorator",
-  "Caterer",
-  "Bridal Wear",
-  "Groom Wear",
-  "Jewellery",
-  "Wedding Invitation Designer",
-  "Banquet Hall",
-  "Wedding Resort",
-  "Destination Wedding Venue",
-  "Florist",
-  "DJ and Music",
-  "Wedding Choreographer",
-  "Pandit / Wedding Officiant",
-  "Wedding Transportation",
-  "Other Wedding Services",
-];
 
 const INDIAN_STATES = [
   "Andhra Pradesh",
@@ -96,9 +79,8 @@ const INDIAN_STATES = [
   "Puducherry",
 ];
 
-const PRICING_TYPES = ["Starting From", "Fixed Price", "Custom Quote"];
-
 export default function VendorRegisterPage() {
+  // Common Form Fields
   const [formData, setFormData] = useState({
     business_name: "",
     category: "",
@@ -115,13 +97,6 @@ export default function VendorRegisterPage() {
     address: "",
     pincode: "",
 
-    services_offered: "",
-    starting_price: "",
-    pricing_type: "Starting From",
-    service_areas: "",
-    experience_years: "",
-    weddings_completed: "",
-
     instagram_url: "",
     facebook_url: "",
     youtube_url: "",
@@ -132,6 +107,9 @@ export default function VendorRegisterPage() {
 
     terms_accepted: false,
   });
+
+  // Dynamic Category-Specific Data
+  const [categoryData, setCategoryData] = useState({});
 
   // File states
   const [logoFile, setLogoFile] = useState(null);
@@ -158,12 +136,76 @@ export default function VendorRegisterPage() {
     clearClientAuthSession();
 
     return () => {
-      // Unmount cleanup: reset all registration form state
       handleReset();
     };
   }, []);
 
-  // Handle Input Changes
+  // Category Configuration for currently selected category
+  const activeCategoryConfig = getCategoryConfig(formData.category);
+
+  // Handle Category Switching: Clears previous category-specific fields to prevent data contamination
+  const handleCategoryChange = (e) => {
+    const newCategory = e.target.value;
+
+    // 1. Clear previous category-specific form data
+    const newCategoryDefaults = getCategorySpecificDefaults(newCategory);
+    setCategoryData(newCategoryDefaults);
+
+    // 2. Clear previous category-specific validation errors
+    setErrors((prev) => {
+      const cleaned = { ...prev };
+      delete cleaned.category;
+      if (activeCategoryConfig) {
+        activeCategoryConfig.fields.forEach((f) => {
+          delete cleaned[f.name];
+        });
+      }
+      return cleaned;
+    });
+
+    // 3. Update Category selection
+    setFormData((prev) => ({
+      ...prev,
+      category: newCategory,
+    }));
+  };
+
+  // Handle Dynamic Category Field Value Updates
+  const handleCategoryFieldChange = (fieldName, value) => {
+    setCategoryData((prev) => ({
+      ...prev,
+      [fieldName]: value,
+    }));
+
+    if (errors[fieldName]) {
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next[fieldName];
+        return next;
+      });
+    }
+  };
+
+  // Handle Multi-Select Toggles for Category Fields (e.g. Services, Cuisines, Specialities)
+  const handleMultiSelectToggle = (fieldName, option) => {
+    setCategoryData((prev) => {
+      const existing = Array.isArray(prev[fieldName]) ? prev[fieldName] : [];
+      const updated = existing.includes(option)
+        ? existing.filter((item) => item !== option)
+        : [...existing, option];
+      return { ...prev, [fieldName]: updated };
+    });
+
+    if (errors[fieldName]) {
+      setErrors((prev) => {
+        const next = { ...prev };
+        delete next[fieldName];
+        return next;
+      });
+    }
+  };
+
+  // Handle Common Input Changes
   const handleChange = (e) => {
     let { name, value, type, checked } = e.target;
     if (name === "phone" || name === "whatsapp") {
@@ -171,6 +213,7 @@ export default function VendorRegisterPage() {
     } else if (name === "owner_name") {
       value = sanitizeNameInput(value);
     }
+
     setFormData((prev) => ({
       ...prev,
       [name]: type === "checkbox" ? checked : value,
@@ -178,31 +221,31 @@ export default function VendorRegisterPage() {
 
     if (errors[name]) {
       setErrors((prev) => {
-        const updated = { ...prev };
-        delete updated[name];
-        return updated;
+        const next = { ...prev };
+        delete next[name];
+        return next;
       });
     }
   };
 
+  // Live Blur Validation on common inputs
   const handleBlur = (e) => {
     const { name, value } = e.target;
-    if (name === "owner_name") {
+    if (name === "owner_name" && value.trim()) {
       const v = validateName(value);
       if (!v.isValid) setErrors((prev) => ({ ...prev, owner_name: v.error }));
-    } else if (name === "phone") {
+    }
+    if (name === "phone" && value.trim()) {
       const v = validatePhone(value);
       if (!v.isValid) setErrors((prev) => ({ ...prev, phone: v.error }));
-    } else if (name === "whatsapp" && value) {
-      const v = validatePhone(value);
-      if (!v.isValid) setErrors((prev) => ({ ...prev, whatsapp: v.error }));
-    } else if (name === "email") {
+    }
+    if (name === "email" && value.trim()) {
       const v = validateEmail(value);
       if (!v.isValid) setErrors((prev) => ({ ...prev, email: v.error }));
     }
   };
 
-  // Sync Phone to WhatsApp if desired
+  // Sync Phone to WhatsApp
   const handleSameAsPhone = () => {
     setFormData((prev) => ({ ...prev, whatsapp: prev.phone }));
   };
@@ -271,12 +314,12 @@ export default function VendorRegisterPage() {
     setPortfolioPreviews((prev) => prev.filter((_, i) => i !== index));
   };
 
-  // Client Validation
+  // Comprehensive Form Validation: Common fields + Visible Category-Specific fields only
   const validate = () => {
     const errs = {};
 
-    if (!formData.business_name.trim()) errs.business_name = "Business name is required.";
-    if (!formData.category) errs.category = "Please select a business category.";
+    if (!formData.business_name.trim()) errs.business_name = "Business / Studio name is required.";
+    if (!formData.category) errs.category = "Please select a wedding business category.";
 
     const nameValidation = validateName(formData.owner_name);
     if (!nameValidation.isValid) {
@@ -301,7 +344,7 @@ export default function VendorRegisterPage() {
     }
 
     if (!formData.description.trim()) {
-      errs.description = "Please describe your business and specialties.";
+      errs.description = "Please provide an overview of your business & expertise.";
     } else if (formData.description.trim().length < 20) {
       errs.description = "Description should be at least 20 characters long.";
     }
@@ -318,8 +361,11 @@ export default function VendorRegisterPage() {
       errs.pincode = "Enter a valid 6-digit Indian PIN code (e.g. 302001).";
     }
 
-    if (!formData.services_offered.trim()) errs.services_offered = "Please specify services offered.";
-    if (!formData.starting_price.trim()) errs.starting_price = "Starting price or package rate is required.";
+    // Dynamic Category-Specific Validation
+    if (formData.category) {
+      const catErrors = validateCategorySpecificFields(formData.category, categoryData);
+      Object.assign(errs, catErrors);
+    }
 
     if (!formData.terms_accepted) {
       errs.terms_accepted = "You must agree to the Terms & Conditions and Privacy Policy.";
@@ -328,7 +374,7 @@ export default function VendorRegisterPage() {
     return errs;
   };
 
-  // Form Submit
+  // Form Submission
   const handleSubmit = async (e) => {
     e.preventDefault();
     setServerError("");
@@ -336,7 +382,6 @@ export default function VendorRegisterPage() {
     const validationErrors = validate();
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
-      // Scroll to the first error field
       const firstErrorKey = Object.keys(validationErrors)[0];
       const element = document.getElementById(firstErrorKey);
       if (element) {
@@ -351,12 +396,24 @@ export default function VendorRegisterPage() {
     try {
       const dataPayload = new FormData();
 
-      // Append text fields
+      // Common text fields
       Object.entries(formData).forEach(([key, value]) => {
         dataPayload.append(key, value);
       });
 
-      // Append files
+      // Category-Specific Data Payload
+      dataPayload.append("category_data", JSON.stringify(categoryData));
+
+      // Append individual category fields for direct access
+      Object.entries(categoryData).forEach(([key, value]) => {
+        if (Array.isArray(value)) {
+          dataPayload.append(key, JSON.stringify(value));
+        } else {
+          dataPayload.append(key, String(value));
+        }
+      });
+
+      // Files
       if (logoFile) dataPayload.append("logo", logoFile);
       if (coverFile) dataPayload.append("cover_image", coverFile);
       portfolioFiles.forEach((file) => {
@@ -376,6 +433,7 @@ export default function VendorRegisterPage() {
 
       setSubmittedData({
         ...formData,
+        category_data: categoryData,
         logo_url: result.vendor?.logo_url || logoPreview,
         id: result.registrationId,
       });
@@ -405,12 +463,6 @@ export default function VendorRegisterPage() {
       city: "",
       address: "",
       pincode: "",
-      services_offered: "",
-      starting_price: "",
-      pricing_type: "Starting From",
-      service_areas: "",
-      experience_years: "",
-      weddings_completed: "",
       instagram_url: "",
       facebook_url: "",
       youtube_url: "",
@@ -419,6 +471,7 @@ export default function VendorRegisterPage() {
       preferred_contact: "Phone",
       terms_accepted: false,
     });
+    setCategoryData({});
     setLogoFile(null);
     setLogoPreview(null);
     setCoverFile(null);
@@ -445,115 +498,113 @@ export default function VendorRegisterPage() {
           </h1>
 
           <p className="mx-auto mt-4 max-w-2xl text-sm leading-relaxed text-[#C9BBAF] sm:text-base">
-            Join ShubhVivah and connect with couples looking for wedding services. Register your business and showcase your services to thousands of potential customers.
+            Dynamic, category-tailored registration for India&apos;s finest wedding creators, venues, and culinary artisans.
           </p>
 
-          {/* Quick Value Points */}
-          <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-            <div className="rounded-xl border border-[#665038] bg-[#321B30]/70 p-3 text-center backdrop-blur-sm">
-              <div className="font-serif text-lg font-bold text-[#D6B875]">25,000+</div>
-              <div className="text-[11px] text-[#C9BBAF]">Couples Planning</div>
-            </div>
-            <div className="rounded-xl border border-[#665038] bg-[#321B30]/70 p-3 text-center backdrop-blur-sm">
-              <div className="font-serif text-lg font-bold text-[#D6B875]">50+ Cities</div>
-              <div className="text-[11px] text-[#C9BBAF]">Across India</div>
-            </div>
-            <div className="rounded-xl border border-[#665038] bg-[#321B30]/70 p-3 text-center backdrop-blur-sm">
-              <div className="font-serif text-lg font-bold text-[#D6B875]">Verified</div>
-              <div className="text-[11px] text-[#C9BBAF]">Vendor Badge</div>
-            </div>
-            <div className="rounded-xl border border-[#665038] bg-[#321B30]/70 p-3 text-center backdrop-blur-sm">
-              <div className="font-serif text-lg font-bold text-[#D6B875]">Direct Leads</div>
-              <div className="text-[11px] text-[#C9BBAF]">Zero Commission</div>
-            </div>
+          {/* Value Props Bar */}
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-6 text-xs font-medium text-[#C9BBAF]">
+            <span className="flex items-center gap-2">
+              <ShieldCheck size={16} className="text-[#D6B875]" /> Verified Luxury Inquiries
+            </span>
+            <span className="flex items-center gap-2">
+              <Award size={16} className="text-[#D6B875]" /> Category-Specific Profile
+            </span>
+            <span className="flex items-center gap-2">
+              <Store size={16} className="text-[#D6B875]" /> Direct Couple Connect
+            </span>
           </div>
         </div>
       </section>
 
-      {/* Main Content Area */}
+      {/* Main Registration Container */}
       <main className="mx-auto max-w-5xl px-4 py-12 sm:px-6 lg:px-8">
-        {/* Success Confirmation Card */}
         {submittedData ? (
-          <div className="overflow-hidden rounded-3xl border border-[#665038] bg-[#321B30] p-6 shadow-2xl sm:p-12 animate-in fade-in zoom-in-95 duration-300">
-            <div className="text-center">
-              <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#B08D45]/20 text-[#D6B875] border-2 border-[#B08D45] shadow-lg shadow-[#B08D45]/20">
-                <CheckCircle2 size={44} />
+          /* Success Screen */
+          <div className="overflow-hidden rounded-3xl border border-[#B08D45]/40 bg-[#321B30]/90 p-8 text-center shadow-2xl backdrop-blur-md sm:p-12">
+            <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-[#B08D45]/20 text-[#D6B875] shadow-inner">
+              <CheckCircle2 size={42} />
+            </div>
+
+            <span className="mt-6 inline-block rounded-full bg-[#B08D45]/20 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-[#D6B875]">
+              {submittedData.category} Registration Submitted
+            </span>
+
+            <h2 className="mt-3 font-serif text-2xl font-bold text-[#F8F1E5] sm:text-3xl">
+              Registration Successful!
+            </h2>
+
+            <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-[#C9BBAF]">
+              Thank you, <strong className="text-[#F8F1E5]">{submittedData.owner_name}</strong>. Your listing for{" "}
+              <strong className="text-[#F8F1E5]">{submittedData.business_name}</strong> has been submitted.
+            </p>
+
+            {/* Submitted Summary Card */}
+            <div className="mx-auto mt-8 max-w-2xl rounded-2xl border border-[#665038] bg-[#241321]/90 p-6 text-left text-xs shadow-inner">
+              <h4 className="border-b border-[#665038]/60 pb-2.5 font-serif text-sm font-bold text-[#D6B875] flex items-center justify-between">
+                <span>Submitted Registration Details</span>
+                <span className="text-[11px] font-normal text-[#C9BBAF]">Status: Pending Review</span>
+              </h4>
+
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <span className="text-[#C9BBAF]">Business Name:</span>
+                  <p className="font-semibold text-[#F8F1E5]">{submittedData.business_name}</p>
+                </div>
+                <div>
+                  <span className="text-[#C9BBAF]">Category:</span>
+                  <p className="font-semibold text-[#D6B875]">{submittedData.category}</p>
+                </div>
+                <div>
+                  <span className="text-[#C9BBAF]">Owner / Contact:</span>
+                  <p className="font-semibold text-[#F8F1E5]">{submittedData.owner_name}</p>
+                </div>
+                <div>
+                  <span className="text-[#C9BBAF]">Email & Phone:</span>
+                  <p className="font-semibold text-[#F8F1E5]">{submittedData.email} • +91 {submittedData.phone}</p>
+                </div>
+                <div className="sm:col-span-2">
+                  <span className="text-[#C9BBAF]">Location:</span>
+                  <p className="font-semibold text-[#F8F1E5]">{submittedData.address}, {submittedData.city}, {submittedData.state} - {submittedData.pincode}</p>
+                </div>
               </div>
 
-              <span className="mt-6 inline-block rounded-full bg-[#241321] border border-[#665038] px-4 py-1 text-xs font-semibold text-[#D6B875]">
-                Registration ID: #{submittedData.id || "SV-PENDING"}
-              </span>
-
-              <h2 className="mt-3 font-serif text-2xl font-bold text-[#F8F1E5] sm:text-3xl">
-                Your business registration has been submitted successfully!
-              </h2>
-
-              <p className="mx-auto mt-3 max-w-xl text-sm text-[#C9BBAF] sm:text-base">
-                Our team will review your details and contact you shortly. Once verified, your storefront will be published across ShubhVivah.
-              </p>
+              {/* Dynamic Category Specific Highlights */}
+              {submittedData.category && submittedData.category_data && (
+                <div className="mt-5 border-t border-[#665038]/60 pt-4">
+                  <h5 className="font-semibold text-[#D6B875] uppercase text-[11px] tracking-wider mb-2.5 flex items-center gap-1.5">
+                    <Sparkles size={12} />
+                    <span>{submittedData.category} Specific Specifications</span>
+                  </h5>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#1A0B18] p-3.5 rounded-xl border border-[#665038]/40">
+                    {formatCategoryDetailsForDisplay(submittedData.category, submittedData.category_data).map((item) => (
+                      <div key={item.name} className="space-y-0.5">
+                        <span className="text-[10px] text-[#C9BBAF] uppercase font-medium">{item.label}:</span>
+                        <p className="font-semibold text-[#F8F1E5] text-xs">{item.value}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Registration Summary Preview */}
-            <div className="mt-8 rounded-2xl border border-[#665038] bg-[#241321] p-6 shadow-sm">
-              <h3 className="font-serif text-lg font-bold text-[#D6B875] border-b border-[#665038] pb-3">
-                Submitted Business Overview
-              </h3>
-              <dl className="mt-4 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 text-sm">
-                <div>
-                  <dt className="text-xs text-[#C9BBAF] uppercase font-semibold">Business Name</dt>
-                  <dd className="font-medium text-[#F8F1E5]">{submittedData.business_name}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-[#C9BBAF] uppercase font-semibold">Category</dt>
-                  <dd className="font-medium text-[#F8F1E5]">{submittedData.category}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-[#C9BBAF] uppercase font-semibold">Owner Name</dt>
-                  <dd className="font-medium text-[#F8F1E5]">{submittedData.owner_name}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-[#C9BBAF] uppercase font-semibold">Contact Email</dt>
-                  <dd className="font-medium text-[#F8F1E5]">{submittedData.email}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-[#C9BBAF] uppercase font-semibold">Phone / WhatsApp</dt>
-                  <dd className="font-medium text-[#F8F1E5]">{submittedData.phone} {submittedData.whatsapp && `(WA: ${submittedData.whatsapp})`}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-[#C9BBAF] uppercase font-semibold">Location</dt>
-                  <dd className="font-medium text-[#F8F1E5]">{submittedData.city}, {submittedData.state} ({submittedData.pincode})</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-[#C9BBAF] uppercase font-semibold">Starting Price</dt>
-                  <dd className="font-medium text-[#F8F1E5]">{submittedData.starting_price} ({submittedData.pricing_type})</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-[#C9BBAF] uppercase font-semibold">Verification Status</dt>
-                  <dd className="inline-flex items-center gap-1.5 font-semibold text-[#D6B875]">
-                    <Clock size={14} /> Under Review (24-48 hrs)
-                  </dd>
-                </div>
-              </dl>
-            </div>
-
-            <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
-              <button suppressHydrationWarning
-                type="button"
+            <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
+              <button
+                suppressHydrationWarning
                 onClick={handleReset}
-                className="w-full rounded-full border border-[#B08D45] bg-transparent px-8 py-3 text-sm font-semibold text-[#D6B875] transition hover:bg-[#3A2638] sm:w-auto"
+                className="w-full sm:w-auto rounded-full bg-[#B08D45] px-8 py-3 text-sm font-bold text-[#241321] transition hover:bg-[#D6B875] cursor-pointer"
               >
                 Register Another Business
               </button>
               <Link
                 href="/"
-                className="w-full rounded-full bg-[#B08D45] px-8 py-3 text-center text-sm font-bold text-[#241321] shadow-md transition hover:bg-[#D6B875] sm:w-auto"
+                className="w-full sm:w-auto rounded-full border border-[#665038] px-8 py-3 text-sm font-semibold text-[#F8F1E5] transition hover:border-[#D6B875] hover:text-[#D6B875]"
               >
                 Return to Home
               </Link>
             </div>
           </div>
         ) : (
-          /* The Registration Form Card */
+          /* The Dynamic Registration Form Card */
           <div className="overflow-hidden rounded-3xl border border-[#665038] bg-[#321B30]/80 p-6 shadow-2xl backdrop-blur-md sm:p-10 lg:p-12">
             {serverError && (
               <div className="mb-8 flex items-center gap-3 rounded-2xl border border-red-500/40 bg-red-950/40 p-4 text-sm text-red-200">
@@ -564,7 +615,63 @@ export default function VendorRegisterPage() {
 
             <form onSubmit={handleSubmit} noValidate autoComplete="off" className="space-y-12">
               {/* ========================================================= */}
-              {/* SECTION 1: BUSINESS INFORMATION */}
+              {/* PRIMARY CATEGORY SELECTOR BANNER */}
+              {/* ========================================================= */}
+              <div className="rounded-2xl border border-[#B08D45]/40 bg-gradient-to-r from-[#241321] via-[#321B30] to-[#241321] p-5 shadow-lg">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div>
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#D6B875] flex items-center gap-1.5">
+                      <Sparkles size={14} /> Step 1: Select Your Business Category *
+                    </span>
+                    <p className="mt-1 text-xs text-[#C9BBAF]">
+                      The form fields below will automatically update to show only fields relevant to your selection.
+                    </p>
+                  </div>
+                  <div className="sm:w-72">
+                    <div className="relative">
+                      <select
+                        id="category"
+                        name="category"
+                        value={formData.category}
+                        onChange={handleCategoryChange}
+                        className={`w-full rounded-xl border bg-[#1F0E1D] px-4 py-2.5 pr-10 text-sm font-semibold text-[#F8F1E5] shadow-inner outline-none transition-all ${
+                          errors.category
+                            ? "border-red-500 ring-1 ring-red-500"
+                            : "border-[#B08D45] focus:border-[#D6B875] focus:ring-1 focus:ring-[#D6B875]"
+                        }`}
+                      >
+                        <option value="" className="bg-[#1F0E1D] text-[#C9BBAF]">
+                          -- Choose Category --
+                        </option>
+                        {VENDOR_CATEGORIES.map((cat) => (
+                          <option key={cat} value={cat} className="bg-[#1F0E1D] text-[#F8F1E5]">
+                            {cat}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown size={16} className="pointer-events-none absolute right-3.5 top-3 text-[#D6B875]" />
+                    </div>
+                    {errors.category && (
+                      <p className="mt-1 text-xs text-red-400 flex items-center gap-1">
+                        <AlertCircle size={12} /> {errors.category}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Active Category Confirmation Pill */}
+                {activeCategoryConfig && (
+                  <div className="mt-4 flex items-center gap-2 border-t border-[#665038]/50 pt-3 text-xs text-[#D6B875]">
+                    <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>
+                      Dynamic Form Active: <strong className="text-[#F8F1E5]">{activeCategoryConfig.title}</strong>
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* ========================================================= */}
+              {/* SECTION 1: BUSINESS & OWNER INFORMATION */}
               {/* ========================================================= */}
               <div className="space-y-6">
                 <div className="flex items-center gap-3 border-b border-[#665038] pb-3">
@@ -573,19 +680,19 @@ export default function VendorRegisterPage() {
                   </span>
                   <div>
                     <h2 className="font-serif text-xl font-bold text-[#F8F1E5]">
-                      Business Information
+                      Business & Owner Details
                     </h2>
                     <p className="text-xs text-[#C9BBAF]">
-                      Core profile details of your wedding brand
+                      Common identification details for your wedding brand
                     </p>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                  {/* Business Name */}
+                  {/* Business / Artist / Venue Name */}
                   <div>
                     <label htmlFor="business_name" className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
-                      Business Name <span className="text-[#D6B875]">*</span>
+                      Business / Artist / Venue Name <span className="text-[#D6B875]">*</span>
                     </label>
                     <div className="relative">
                       <input
@@ -594,7 +701,15 @@ export default function VendorRegisterPage() {
                         name="business_name"
                         value={formData.business_name}
                         onChange={handleChange}
-                        placeholder="e.g. Royal Shutter Studios"
+                        placeholder={
+                          formData.category?.includes("Makeup")
+                            ? "e.g. Glamour by Ananya"
+                            : formData.category?.includes("Photographer")
+                            ? "e.g. Royal Shutter Studios"
+                            : formData.category?.includes("Venue") || formData.category?.includes("Hall")
+                            ? "e.g. The Heritage Palace & Resorts"
+                            : "e.g. Royal Vivah Creations"
+                        }
                         className={`w-full rounded-xl border bg-[#241321] px-4 py-2.5 pl-10 text-sm text-[#F8F1E5] placeholder-[#C9BBAF]/50 shadow-sm outline-none transition-colors ${
                           errors.business_name ? "border-red-500 focus:ring-1 focus:ring-red-500" : "border-[#665038] focus:border-[#D6B875]"
                         }`}
@@ -608,38 +723,10 @@ export default function VendorRegisterPage() {
                     )}
                   </div>
 
-                  {/* Business Category */}
-                  <div>
-                    <label htmlFor="category" className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
-                      Business Category <span className="text-[#D6B875]">*</span>
-                    </label>
-                    <select
-                      id="category"
-                      name="category"
-                      value={formData.category}
-                      onChange={handleChange}
-                      className={`w-full rounded-xl border bg-[#241321] px-4 py-2.5 text-sm text-[#F8F1E5] shadow-sm outline-none transition-colors ${
-                        errors.category ? "border-red-500" : "border-[#665038] focus:border-[#D6B875]"
-                      }`}
-                    >
-                      <option value="" className="bg-[#241321] text-[#F8F1E5]">Select Wedding Category</option>
-                      {CATEGORIES.map((cat) => (
-                        <option key={cat} value={cat} className="bg-[#241321] text-[#F8F1E5]">
-                          {cat}
-                        </option>
-                      ))}
-                    </select>
-                    {errors.category && (
-                      <p className="mt-1 text-xs text-red-400 flex items-center gap-1">
-                        <AlertCircle size={12} /> {errors.category}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Owner Name */}
+                  {/* Owner / Lead Name */}
                   <div>
                     <label htmlFor="owner_name" className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
-                      Business Owner Name <span className="text-[#D6B875]">*</span>
+                      Owner / Lead Professional Name <span className="text-[#D6B875]">*</span>
                     </label>
                     <input
                       type="text"
@@ -660,7 +747,7 @@ export default function VendorRegisterPage() {
                     )}
                   </div>
 
-                  {/* Email */}
+                  {/* Email Address */}
                   <div>
                     <label htmlFor="email" className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
                       Business Email Address <span className="text-[#D6B875]">*</span>
@@ -687,10 +774,10 @@ export default function VendorRegisterPage() {
                     )}
                   </div>
 
-                  {/* Contact Number */}
+                  {/* Mobile Contact Number */}
                   <div>
                     <label htmlFor="phone" className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
-                      Business Contact Number <span className="text-[#D6B875]">*</span>
+                      Business Mobile Number <span className="text-[#D6B875]">*</span>
                     </label>
                     <div className="relative">
                       <input
@@ -722,10 +809,11 @@ export default function VendorRegisterPage() {
                         WhatsApp Number (Optional)
                       </label>
                       {formData.phone && (
-                        <button suppressHydrationWarning
+                        <button
+                          suppressHydrationWarning
                           type="button"
                           onClick={handleSameAsPhone}
-                          className="text-[11px] font-semibold text-[#D6B875] hover:underline"
+                          className="text-[11px] font-semibold text-[#D6B875] hover:underline cursor-pointer"
                         >
                           Same as Phone
                         </button>
@@ -755,7 +843,7 @@ export default function VendorRegisterPage() {
                   </div>
 
                   {/* Business Website */}
-                  <div className="sm:col-span-2">
+                  <div>
                     <label htmlFor="website" className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
                       Business Website (Optional)
                     </label>
@@ -773,18 +861,18 @@ export default function VendorRegisterPage() {
                     </div>
                   </div>
 
-                  {/* Business Description */}
+                  {/* Business Description / About */}
                   <div className="sm:col-span-2">
                     <label htmlFor="description" className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
-                      Business Description <span className="text-[#D6B875]">*</span>
+                      About Your Business / Bio <span className="text-[#D6B875]">*</span>
                     </label>
                     <textarea
                       id="description"
                       name="description"
-                      rows={4}
+                      rows={3}
                       value={formData.description}
                       onChange={handleChange}
-                      placeholder="Share your business story, specialty, working style, types of events covered, and why couples should choose you..."
+                      placeholder="Describe your wedding services, working style, signature experiences, and why couples should book you..."
                       className={`w-full rounded-xl border bg-[#241321] p-4 text-sm text-[#F8F1E5] placeholder-[#C9BBAF]/50 shadow-sm outline-none transition-colors ${
                         errors.description ? "border-red-500" : "border-[#665038] focus:border-[#D6B875]"
                       }`}
@@ -811,7 +899,7 @@ export default function VendorRegisterPage() {
                       Business Location
                     </h2>
                     <p className="text-xs text-[#C9BBAF]">
-                      Where couples can find your studio, venue, or service hub
+                      Studio, salon, kitchen, or venue address where couples can locate you
                     </p>
                   </div>
                 </div>
@@ -886,7 +974,7 @@ export default function VendorRegisterPage() {
                   {/* Full Business Address */}
                   <div className="sm:col-span-2">
                     <label htmlFor="address" className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
-                      Full Business Address <span className="text-[#D6B875]">*</span>
+                      Full Business / Studio Address <span className="text-[#D6B875]">*</span>
                     </label>
                     <div className="relative">
                       <input
@@ -936,7 +1024,7 @@ export default function VendorRegisterPage() {
               </div>
 
               {/* ========================================================= */}
-              {/* SECTION 3: SERVICES AND PRICING */}
+              {/* SECTION 3: DYNAMIC CATEGORY-SPECIFIC DETAILS */}
               {/* ========================================================= */}
               <div className="space-y-6">
                 <div className="flex items-center gap-3 border-b border-[#665038] pb-3">
@@ -944,135 +1032,147 @@ export default function VendorRegisterPage() {
                     3
                   </span>
                   <div>
-                    <h2 className="font-serif text-xl font-bold text-[#F8F1E5]">
-                      Business Services & Pricing
+                    <h2 className="font-serif text-xl font-bold text-[#F8F1E5] flex items-center gap-2">
+                      <span>{activeCategoryConfig?.title || "Category Specific Information"}</span>
                     </h2>
                     <p className="text-xs text-[#C9BBAF]">
-                      Packages, rates, and capabilities you offer to couples
+                      {activeCategoryConfig?.subtitle || "Dedicated specifications for your chosen wedding category"}
                     </p>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-                  {/* Services Offered */}
-                  <div className="sm:col-span-3">
-                    <label htmlFor="services_offered" className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
-                      Services Offered <span className="text-[#D6B875]">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      id="services_offered"
-                      name="services_offered"
-                      value={formData.services_offered}
-                      onChange={handleChange}
-                      placeholder="e.g. Candid Photography, Traditional Video, Drone Shoots, Pre-Wedding Films"
-                      className={`w-full rounded-xl border bg-[#241321] px-4 py-2.5 text-sm text-[#F8F1E5] placeholder-[#C9BBAF]/50 shadow-sm outline-none transition-colors ${
-                        errors.services_offered ? "border-red-500" : "border-[#665038] focus:border-[#D6B875]"
-                      }`}
-                    />
-                    {errors.services_offered && (
-                      <p className="mt-1 text-xs text-red-400 flex items-center gap-1">
-                        <AlertCircle size={12} /> {errors.services_offered}
-                      </p>
-                    )}
+                {!formData.category ? (
+                  <div className="rounded-2xl border-2 border-dashed border-[#665038] p-8 text-center bg-[#241321]/50">
+                    <Tag size={32} className="mx-auto text-[#D6B875] opacity-70" />
+                    <p className="mt-2 text-sm font-semibold text-[#F8F1E5]">
+                      Please choose your Business Category at Step 1
+                    </p>
+                    <p className="text-xs text-[#C9BBAF] mt-1">
+                      Once selected, category-specific fields (e.g. makeup specializations, photography gear, venue capacity, catering cuisines) will appear here automatically.
+                    </p>
                   </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-3 animate-in fade-in duration-300">
+                    {activeCategoryConfig.fields.map((field) => {
+                      const colSpanClass =
+                        field.colSpan === 3
+                          ? "sm:col-span-3"
+                          : field.colSpan === 2
+                          ? "sm:col-span-2"
+                          : "sm:col-span-1";
 
-                  {/* Starting Price */}
-                  <div>
-                    <label htmlFor="starting_price" className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
-                      Starting Price / Package Price <span className="text-[#D6B875]">*</span>
-                    </label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        id="starting_price"
-                        name="starting_price"
-                        value={formData.starting_price}
-                        onChange={handleChange}
-                        placeholder="e.g. ₹50,000 / day"
-                        className={`w-full rounded-xl border bg-[#241321] px-4 py-2.5 pl-10 text-sm text-[#F8F1E5] placeholder-[#C9BBAF]/50 shadow-sm outline-none transition-colors ${
-                          errors.starting_price ? "border-red-500" : "border-[#665038] focus:border-[#D6B875]"
-                        }`}
-                      />
-                      <IndianRupee size={16} className="absolute left-3.5 top-3 text-[#B08D45]" />
-                    </div>
-                    {errors.starting_price && (
-                      <p className="mt-1 text-xs text-red-400 flex items-center gap-1">
-                        <AlertCircle size={12} /> {errors.starting_price}
-                      </p>
-                    )}
-                  </div>
+                      const fieldError = errors[field.name];
 
-                  {/* Pricing Type */}
-                  <div>
-                    <label htmlFor="pricing_type" className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
-                      Pricing Type
-                    </label>
-                    <select
-                      id="pricing_type"
-                      name="pricing_type"
-                      value={formData.pricing_type}
-                      onChange={handleChange}
-                      className="w-full rounded-xl border border-[#665038] bg-[#241321] px-4 py-2.5 text-sm text-[#F8F1E5] shadow-sm outline-none focus:border-[#D6B875]"
-                    >
-                      {PRICING_TYPES.map((pt) => (
-                        <option key={pt} value={pt} className="bg-[#241321] text-[#F8F1E5]">
-                          {pt}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                      return (
+                        <div key={field.name} className={colSpanClass}>
+                          <label
+                            htmlFor={field.name}
+                            className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5"
+                          >
+                            {field.label} {field.required && <span className="text-[#D6B875]">*</span>}
+                          </label>
 
-                  {/* Service Areas */}
-                  <div>
-                    <label htmlFor="service_areas" className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
-                      Service Areas
-                    </label>
-                    <input
-                      type="text"
-                      id="service_areas"
-                      name="service_areas"
-                      value={formData.service_areas}
-                      onChange={handleChange}
-                      placeholder="e.g. Pan India, Rajasthan, Delhi NCR"
-                      className="w-full rounded-xl border border-[#665038] bg-[#241321] px-4 py-2.5 text-sm text-[#F8F1E5] placeholder-[#C9BBAF]/50 shadow-sm outline-none focus:border-[#D6B875]"
-                    />
-                  </div>
+                          {/* 1. Multi-Select Badges */}
+                          {field.type === "multiselect" && (
+                            <div>
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                {field.options.map((opt) => {
+                                  const isSelected = Array.isArray(categoryData[field.name]) &&
+                                    categoryData[field.name].includes(opt);
 
-                  {/* Business Experience */}
-                  <div className="sm:col-span-1">
-                    <label htmlFor="experience_years" className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
-                      Business Experience (Years)
-                    </label>
-                    <input
-                      type="number"
-                      id="experience_years"
-                      name="experience_years"
-                      min={0}
-                      value={formData.experience_years}
-                      onChange={handleChange}
-                      placeholder="e.g. 8"
-                      className="w-full rounded-xl border border-[#665038] bg-[#241321] px-4 py-2.5 text-sm text-[#F8F1E5] placeholder-[#C9BBAF]/50 shadow-sm outline-none focus:border-[#D6B875]"
-                    />
-                  </div>
+                                  return (
+                                    <button
+                                      type="button"
+                                      key={opt}
+                                      onClick={() => handleMultiSelectToggle(field.name, opt)}
+                                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-all cursor-pointer ${
+                                        isSelected
+                                          ? "bg-[#B08D45] text-[#241321] font-bold shadow-md shadow-[#B08D45]/30 scale-[1.02]"
+                                          : "border border-[#665038] bg-[#241321] text-[#F8F1E5] hover:border-[#D6B875] hover:text-[#D6B875]"
+                                      }`}
+                                    >
+                                      {isSelected && <Check size={13} className="stroke-[3]" />}
+                                      <span>{opt}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              {field.helpText && (
+                                <p className="mt-1.5 text-[11px] text-[#C9BBAF]">{field.helpText}</p>
+                              )}
+                            </div>
+                          )}
 
-                  {/* Weddings Completed */}
-                  <div className="sm:col-span-2">
-                    <label htmlFor="weddings_completed" className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
-                      Number of Weddings Completed (Optional)
-                    </label>
-                    <input
-                      type="number"
-                      id="weddings_completed"
-                      name="weddings_completed"
-                      min={0}
-                      value={formData.weddings_completed}
-                      onChange={handleChange}
-                      placeholder="e.g. 150+"
-                      className="w-full rounded-xl border border-[#665038] bg-[#241321] px-4 py-2.5 text-sm text-[#F8F1E5] placeholder-[#C9BBAF]/50 shadow-sm outline-none focus:border-[#D6B875]"
-                    />
+                          {/* 2. Dropdown Select */}
+                          {field.type === "select" && (
+                            <select
+                              id={field.name}
+                              name={field.name}
+                              value={categoryData[field.name] || ""}
+                              onChange={(e) => handleCategoryFieldChange(field.name, e.target.value)}
+                              className={`w-full rounded-xl border bg-[#241321] px-4 py-2.5 text-sm text-[#F8F1E5] shadow-sm outline-none transition-colors ${
+                                fieldError ? "border-red-500" : "border-[#665038] focus:border-[#D6B875]"
+                              }`}
+                            >
+                              <option value="" className="bg-[#241321] text-[#F8F1E5]">
+                                Select Option
+                              </option>
+                              {field.options.map((opt) => (
+                                <option key={opt} value={opt} className="bg-[#241321] text-[#F8F1E5]">
+                                  {opt}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+
+                          {/* 3. Text Input */}
+                          {field.type === "text" && (
+                            <div className="relative">
+                              <input
+                                type="text"
+                                id={field.name}
+                                name={field.name}
+                                value={categoryData[field.name] || ""}
+                                onChange={(e) => handleCategoryFieldChange(field.name, e.target.value)}
+                                placeholder={field.placeholder}
+                                className={`w-full rounded-xl border bg-[#241321] px-4 py-2.5 text-sm text-[#F8F1E5] placeholder-[#C9BBAF]/50 shadow-sm outline-none transition-colors ${
+                                  fieldError ? "border-red-500" : "border-[#665038] focus:border-[#D6B875]"
+                                }`}
+                              />
+                              {field.name.includes("price") && (
+                                <IndianRupee size={15} className="absolute right-3.5 top-3 text-[#B08D45]" />
+                              )}
+                            </div>
+                          )}
+
+                          {/* 4. Number Input */}
+                          {field.type === "number" && (
+                            <input
+                              type="number"
+                              id={field.name}
+                              name={field.name}
+                              min={field.min ?? 0}
+                              max={field.max ?? 100}
+                              value={categoryData[field.name] !== undefined ? categoryData[field.name] : ""}
+                              onChange={(e) => handleCategoryFieldChange(field.name, e.target.value)}
+                              placeholder={field.placeholder}
+                              className={`w-full rounded-xl border bg-[#241321] px-4 py-2.5 text-sm text-[#F8F1E5] placeholder-[#C9BBAF]/50 shadow-sm outline-none transition-colors ${
+                                fieldError ? "border-red-500" : "border-[#665038] focus:border-[#D6B875]"
+                              }`}
+                            />
+                          )}
+
+                          {/* Error Message */}
+                          {fieldError && (
+                            <p className="mt-1 text-xs text-red-400 flex items-center gap-1">
+                              <AlertCircle size={12} /> {fieldError}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
-                </div>
+                )}
               </div>
 
               {/* ========================================================= */}
@@ -1085,10 +1185,10 @@ export default function VendorRegisterPage() {
                   </span>
                   <div>
                     <h2 className="font-serif text-xl font-bold text-[#F8F1E5]">
-                      Business Portfolio & Media
+                      Business Portfolio & Social Profiles
                     </h2>
                     <p className="text-xs text-[#C9BBAF]">
-                      Showcase high-resolution photos and social profiles to impress couples
+                      Upload high-resolution sample photos and connect your professional wedding links
                     </p>
                   </div>
                 </div>
@@ -1108,10 +1208,11 @@ export default function VendorRegisterPage() {
                             fill
                             className="object-cover"
                           />
-                          <button suppressHydrationWarning
+                          <button
+                            suppressHydrationWarning
                             type="button"
                             onClick={removeLogo}
-                            className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-white shadow-md transition hover:bg-red-700"
+                            className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-white shadow-md transition hover:bg-red-700 cursor-pointer"
                             aria-label="Remove logo"
                           >
                             <X size={14} />
@@ -1146,7 +1247,7 @@ export default function VendorRegisterPage() {
                   {/* Upload Cover Image */}
                   <div>
                     <span className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
-                      Upload Business Cover Image
+                      Upload Business Cover Banner
                     </span>
                     <div className="rounded-2xl border-2 border-dashed border-[#665038] hover:border-[#D6B875] bg-[#241321]/70 p-4 text-center transition backdrop-blur-sm">
                       {coverPreview ? (
@@ -1157,10 +1258,11 @@ export default function VendorRegisterPage() {
                             fill
                             className="object-cover"
                           />
-                          <button suppressHydrationWarning
+                          <button
+                            suppressHydrationWarning
                             type="button"
                             onClick={removeCover}
-                            className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-white shadow-md transition hover:bg-red-700"
+                            className="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-red-600 text-white shadow-md transition hover:bg-red-700 cursor-pointer"
                             aria-label="Remove cover image"
                           >
                             <X size={14} />
@@ -1196,7 +1298,7 @@ export default function VendorRegisterPage() {
                   <div className="sm:col-span-2">
                     <div className="flex items-center justify-between mb-1.5">
                       <span className="text-xs font-semibold text-[#D6B875] uppercase tracking-wider">
-                        Upload Portfolio Images (Multiple Images)
+                        Upload Portfolio Images (Multiple Samples)
                       </span>
                       {portfolioPreviews.length > 0 && (
                         <span className="text-xs font-semibold text-[#D6B875]">
@@ -1217,7 +1319,7 @@ export default function VendorRegisterPage() {
                           Click to select portfolio photos
                         </p>
                         <p className="text-xs text-[#C9BBAF]">
-                          Select multiple images showing your wedding work (decorations, albums, bridal shoots)
+                          High-resolution work samples relevant to your selected category
                         </p>
                       </div>
 
@@ -1244,13 +1346,14 @@ export default function VendorRegisterPage() {
                                 fill
                                 className="object-cover"
                               />
-                              <button suppressHydrationWarning
+                              <button
+                                suppressHydrationWarning
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   removePortfolioImage(idx);
                                 }}
-                                className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-white shadow-md transition hover:bg-red-700"
+                                className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-600 text-white shadow-md transition hover:bg-red-700 cursor-pointer"
                                 aria-label="Delete image"
                               >
                                 <X size={12} />
@@ -1305,7 +1408,7 @@ export default function VendorRegisterPage() {
 
                   <div className="sm:col-span-2">
                     <label htmlFor="youtube_url" className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-1.5">
-                      YouTube Link (Optional)
+                      YouTube Link / Work Video URL
                     </label>
                     <div className="relative">
                       <input
@@ -1314,7 +1417,7 @@ export default function VendorRegisterPage() {
                         name="youtube_url"
                         value={formData.youtube_url}
                         onChange={handleChange}
-                        placeholder="https://youtube.com/@yourchannel or video teaser link"
+                        placeholder="https://youtube.com/@yourchannel or video teaser reel link"
                         className="w-full rounded-xl border border-[#665038] bg-[#241321] px-4 py-2.5 pl-10 text-sm text-[#F8F1E5] placeholder-[#C9BBAF]/50 shadow-sm outline-none focus:border-[#D6B875] transition-colors"
                       />
                       <svg className="absolute left-3.5 top-3 h-4 w-4 fill-current text-[#B08D45]" viewBox="0 0 24 24">
@@ -1326,7 +1429,7 @@ export default function VendorRegisterPage() {
               </div>
 
               {/* ========================================================= */}
-              {/* SECTION 5: ADDITIONAL DETAILS */}
+              {/* SECTION 5: OPERATING HOURS & PREFERENCES */}
               {/* ========================================================= */}
               <div className="space-y-6">
                 <div className="flex items-center gap-3 border-b border-[#665038] pb-3">
@@ -1335,10 +1438,10 @@ export default function VendorRegisterPage() {
                   </span>
                   <div>
                     <h2 className="font-serif text-xl font-bold text-[#F8F1E5]">
-                      Additional Details & Availability
+                      Hours & Client Lead Preferences
                     </h2>
                     <p className="text-xs text-[#C9BBAF]">
-                      Working hours and response preferences for wedding couples
+                      Working timings and preferred contact mode for wedding couples
                     </p>
                   </div>
                 </div>
@@ -1417,10 +1520,10 @@ export default function VendorRegisterPage() {
                   />
                   <div className="text-xs leading-relaxed text-[#F8F1E5]">
                     <span className="font-semibold text-[#D6B875]">
-                      I agree to the Terms & Conditions and Privacy Policy of ShubhVivah. *
+                      I agree to the Terms & Conditions and Partner Code of Conduct of ShubhVivah. *
                     </span>
                     <p className="mt-0.5 text-[#C9BBAF]">
-                      I verify that all information provided is accurate and represent genuine business operations. I understand that ShubhVivah may verify my identity and business credentials before publishing the listing.
+                      I certify that all category-specific details and representations provided are accurate. ShubhVivah reserves the right to review verified documentation before publishing on the public marketplace.
                     </p>
                   </div>
                 </label>
@@ -1435,7 +1538,8 @@ export default function VendorRegisterPage() {
               {/* SUBMIT BUTTON */}
               {/* ========================================================= */}
               <div className="text-center pt-2">
-                <button suppressHydrationWarning
+                <button
+                  suppressHydrationWarning
                   type="submit"
                   disabled={isSubmitting}
                   className="inline-flex w-full items-center justify-center gap-2.5 rounded-full bg-[#B08D45] px-10 py-4 text-base font-bold text-[#241321] shadow-xl shadow-[#B08D45]/20 transition-all duration-200 hover:bg-[#D6B875] hover:scale-[1.01] active:scale-[0.99] disabled:opacity-60 cursor-pointer sm:w-auto"
@@ -1443,18 +1547,18 @@ export default function VendorRegisterPage() {
                   {isSubmitting ? (
                     <>
                       <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#241321] border-t-transparent" />
-                      <span>Submitting Registration...</span>
+                      <span>Validating & Registering...</span>
                     </>
                   ) : (
                     <>
                       <Store size={18} />
-                      <span>Register Your Business</span>
+                      <span>Register {formData.category ? `${formData.category} Business` : "Your Wedding Business"}</span>
                       <ArrowRight size={18} />
                     </>
                   )}
                 </button>
                 <p className="mt-3 text-xs text-[#C9BBAF]">
-                  🔒 Your information is safely encrypted & stored. No upfront fees required to register.
+                  🔒 Your information is safely encrypted & stored. No upfront listing fees required.
                 </p>
               </div>
             </form>

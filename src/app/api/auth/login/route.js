@@ -155,14 +155,13 @@ export async function POST(request) {
     };
 
     // Determine default landing page based on role:
-    // Couple/Customer users go to homepage by default (or requested redirect).
-    // Sellers & Vendors go to their dedicated management dashboards.
+    // When any user (couple, seller, vendor) logs in, direct them to their dedicated dashboard first
     const targetDestination =
       effectiveType === "seller"
         ? "/dashboard/seller"
         : effectiveType === "vendor"
         ? "/dashboard/vendor"
-        : "/";
+        : "/dashboard/couple";
 
     const response = NextResponse.json({
       success: true,

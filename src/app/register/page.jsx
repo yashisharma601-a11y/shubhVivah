@@ -6,6 +6,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { clearClientAuthSession } from "@/lib/clientAuth";
 import {
+  getCategoryConfig,
+  getCategorySpecificDefaults,
+} from "@/lib/dynamicVendorCategories";
+import {
   validateName,
   validatePhone,
   validateEmail,
@@ -322,6 +326,10 @@ function RegisterContent() {
 
     termsAccepted: false,
   });
+
+  const [vendorCategoryData, setVendorCategoryData] = useState(() =>
+    getCategorySpecificDefaults("Wedding Photographer")
+  );
 
   // Purge residual auth tokens on mount and clean up all sensitive registration form state on unmount
   useEffect(() => {
@@ -798,6 +806,7 @@ function RegisterContent() {
           businessName: vendorData.businessName.trim(),
           vendorType: vendorData.vendorType,
           vendorCategory: vendorData.vendorCategory,
+          category_data: vendorCategoryData,
           vendorCategories: vendorData.vendorCategories,
           businessDescription: vendorData.businessDescription,
           experienceYears: vendorData.experienceYears,
@@ -1852,9 +1861,11 @@ function RegisterContent() {
                     </label>
                     <select
                       value={vendorData.vendorCategory}
-                      onChange={(e) =>
-                        setVendorData({ ...vendorData, vendorCategory: e.target.value })
-                      }
+                      onChange={(e) => {
+                        const newCat = e.target.value;
+                        setVendorData({ ...vendorData, vendorCategory: newCat });
+                        setVendorCategoryData(getCategorySpecificDefaults(newCat));
+                      }}
                       className="w-full px-4 py-2.5 rounded-xl bg-[#241321] border border-[#665038] text-[#F8F1E5] focus:border-[#D6B875] focus:outline-none text-sm"
                     >
                       {VENDOR_CATEGORIES.map((cat) => (
@@ -2383,6 +2394,99 @@ function RegisterContent() {
             {/* ----------------- VENDOR STEP 4 ----------------- */}
             {selectedRole === "vendor" && (
               <div className="space-y-6">
+                {/* Dynamic Category Specific Specifications */}
+                {(() => {
+                  const catConfig = getCategoryConfig(vendorData.vendorCategory);
+                  if (!catConfig) return null;
+
+                  return (
+                    <div className="rounded-2xl border border-[#B08D45]/40 bg-[#1A0B18] p-5 space-y-4">
+                      <div className="flex items-center justify-between border-b border-[#665038]/50 pb-2">
+                        <span className="text-xs font-bold text-[#D6B875] uppercase flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5" />
+                          <span>{catConfig.title} Specifications</span>
+                        </span>
+                        <span className="text-[10px] text-[#C9BBAF]">Category Specific</span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {catConfig.fields.map((f) => {
+                          const isFull = f.colSpan >= 2;
+                          return (
+                            <div key={f.name} className={isFull ? "sm:col-span-2" : "sm:col-span-1"}>
+                              <label className="block text-[11px] font-semibold text-[#D6B875] uppercase mb-1">
+                                {f.label} {f.required && "*"}
+                              </label>
+
+                              {f.type === "multiselect" ? (
+                                <div className="flex flex-wrap gap-1.5 pt-1">
+                                  {f.options.map((opt) => {
+                                    const selected = Array.isArray(vendorCategoryData[f.name]) &&
+                                      vendorCategoryData[f.name].includes(opt);
+                                    return (
+                                      <button
+                                        type="button"
+                                        key={opt}
+                                        onClick={() => {
+                                          setVendorCategoryData((prev) => {
+                                            const existing = Array.isArray(prev[f.name]) ? prev[f.name] : [];
+                                            const updated = existing.includes(opt)
+                                              ? existing.filter((item) => item !== opt)
+                                              : [...existing, opt];
+                                            return { ...prev, [f.name]: updated };
+                                          });
+                                        }}
+                                        className={`px-2.5 py-1 rounded-full text-xs transition-all cursor-pointer ${
+                                          selected
+                                            ? "bg-[#D6B875] text-[#241321] font-bold shadow-sm"
+                                            : "bg-[#241321] border border-[#665038] text-[#F8F1E5] hover:border-[#D6B875]"
+                                        }`}
+                                      >
+                                        {opt}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              ) : f.type === "select" ? (
+                                <select
+                                  value={vendorCategoryData[f.name] || ""}
+                                  onChange={(e) =>
+                                    setVendorCategoryData((prev) => ({
+                                      ...prev,
+                                      [f.name]: e.target.value,
+                                    }))
+                                  }
+                                  className="w-full px-3 py-2 rounded-xl bg-[#241321] border border-[#665038] text-xs text-[#F8F1E5]"
+                                >
+                                  <option value="">Select Option</option>
+                                  {f.options.map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      {opt}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <input
+                                  type={f.type === "number" ? "number" : "text"}
+                                  placeholder={f.placeholder}
+                                  value={vendorCategoryData[f.name] !== undefined ? vendorCategoryData[f.name] : ""}
+                                  onChange={(e) =>
+                                    setVendorCategoryData((prev) => ({
+                                      ...prev,
+                                      [f.name]: e.target.value,
+                                    }))
+                                  }
+                                  className="w-full px-3 py-2 rounded-xl bg-[#241321] border border-[#665038] text-xs text-[#F8F1E5]"
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                   <div>
                     <label className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-2">

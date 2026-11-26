@@ -237,7 +237,7 @@ export default function Footer() {
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-[#665038]/40 pt-8 text-center text-xs text-[#C9BBAF]/80 sm:flex-row">
           <p>© 2026 ShubhVivah. All rights reserved.</p>
           <p className="flex items-center gap-1">
-            Crafted with <Heart size={13} className="text-[#B08D45]" fill="#B08D45" /> for your perfect wedding journey.
+            Crafted with <Heart size={13} className="text-[#C9BBAF]" fill="#C9BBAF" /> for your perfect wedding journey.
           </p>
         </div>
       </div>

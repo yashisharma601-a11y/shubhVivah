@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { findUserByEmailOrPhone, updateUserPassword } from "@/lib/db";
+import { findUserByEmailOrPhone, updateUserPassword, verifyUserResetOtp } from "@/lib/db";
 import { hashPassword } from "@/lib/auth";
 
 export async function POST(request) {
@@ -16,7 +16,15 @@ export async function POST(request) {
 
     if (!otp || !otp.trim()) {
       return NextResponse.json(
-        { success: false, message: "Please enter the 6-digit verification OTP." },
+        { success: false, message: "Please enter the 6-digit verification code received in your email." },
+        { status: 400 }
+      );
+    }
+
+    const cleanOtp = otp.trim().replace(/\s/g, "");
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      return NextResponse.json(
+        { success: false, message: "Verification code must be exactly 6 digits." },
         { status: 400 }
       );
     }
@@ -28,7 +36,7 @@ export async function POST(request) {
       );
     }
 
-    const user = await findUserByEmailOrPhone(identifier);
+    const user = await findUserByEmailOrPhone(identifier.trim().toLowerCase());
     if (!user) {
       return NextResponse.json(
         { success: false, message: "Account not found." },
@@ -36,27 +44,19 @@ export async function POST(request) {
       );
     }
 
-    // Verify OTP
-    if (!user.reset_otp || user.reset_otp !== otp.trim()) {
+    // Verify OTP against stored HMAC SHA-256 hash & check 5-minute expiry
+    const verification = await verifyUserResetOtp(user.id, cleanOtp);
+    if (!verification.isValid) {
       return NextResponse.json(
-        { success: false, message: "Invalid verification code. Please check and enter the correct OTP." },
+        { success: false, message: verification.message },
         { status: 400 }
       );
     }
 
-    // Check expiry
-    if (user.reset_otp_expires) {
-      const expires = new Date(user.reset_otp_expires).getTime();
-      if (Date.now() > expires) {
-        return NextResponse.json(
-          { success: false, message: "Verification code has expired. Please request a new OTP." },
-          { status: 400 }
-        );
-      }
-    }
-
-    // Hash new password
+    // Hash new password securely
     const { hash, salt } = hashPassword(password);
+
+    // Update password and invalidate the OTP so it cannot be reused
     await updateUserPassword(user.id, hash, salt);
 
     return NextResponse.json({
@@ -71,4 +71,3 @@ export async function POST(request) {
     );
   }
 }
-

@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { performLogout } from "@/lib/clientAuth";
+import { formatCategoryDetailsForDisplay } from "@/lib/dynamicVendorCategories";
 import {
   LayoutDashboard,
   Users,
@@ -2191,11 +2192,61 @@ export default function SuperAdminPage() {
               </div>
 
               {selectedUserModal.business_name && (
-                <div className="p-3 rounded-2xl bg-[#1A0B18] border border-[#665038]/30 space-y-1">
-                  <span className="text-[#C9BBAF]">Business Name:</span>
-                  <p className="font-semibold text-[#F8F1E5]">{selectedUserModal.business_name}</p>
-                  <p className="text-[#C9BBAF]">Category: {selectedUserModal.category || "Wedding Industry"}</p>
-                  <p className="text-[#C9BBAF]">Location: {selectedUserModal.city || "Pan India"}</p>
+                <div className="p-3.5 rounded-2xl bg-[#1A0B18] border border-[#665038]/30 space-y-2">
+                  <div className="flex items-center justify-between border-b border-[#665038]/30 pb-2">
+                    <div>
+                      <span className="text-[10px] text-[#C9BBAF] uppercase">Business / Brand Name</span>
+                      <p className="font-semibold text-sm text-[#F8F1E5]">{selectedUserModal.business_name}</p>
+                    </div>
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#B08D45]/20 text-[#D6B875] text-[10px] font-bold">
+                      {selectedUserModal.category || "Wedding Pro"}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-[11px]">
+                    <div>
+                      <span className="text-[#C9BBAF]">Location:</span>
+                      <p className="text-[#F8F1E5] font-medium">{selectedUserModal.city || "Pan India"}</p>
+                    </div>
+                    <div>
+                      <span className="text-[#C9BBAF]">Starting Price:</span>
+                      <p className="text-[#D6B875] font-semibold">{selectedUserModal.starting_price || selectedUserModal.category_data?.starting_price || "Quote on Request"}</p>
+                    </div>
+                  </div>
+
+                  {/* Dynamic Category Specific Specifications */}
+                  {selectedUserModal.category && (
+                    <div className="mt-2 pt-2 border-t border-[#665038]/40">
+                      <span className="text-[10px] uppercase font-bold text-[#D6B875] block mb-1.5">
+                        {selectedUserModal.category} Specifications
+                      </span>
+                      <div className="space-y-1 bg-[#241321]/70 p-2.5 rounded-xl border border-[#665038]/30 max-h-48 overflow-y-auto">
+                        {formatCategoryDetailsForDisplay(
+                          selectedUserModal.category,
+                          selectedUserModal.category_data || selectedUserModal
+                        ).length > 0 ? (
+                          formatCategoryDetailsForDisplay(
+                            selectedUserModal.category,
+                            selectedUserModal.category_data || selectedUserModal
+                          ).map((item) => (
+                            <div key={item.name} className="flex items-start justify-between gap-2 text-[11px] py-0.5 border-b border-[#665038]/20 last:border-0">
+                              <span className="text-[#C9BBAF] shrink-0 font-medium">{item.label}:</span>
+                              <span className="text-[#F8F1E5] text-right font-semibold">{item.value}</span>
+                            </div>
+                          ))
+                        ) : (
+                          <div className="text-[11px] text-[#C9BBAF]">
+                            {selectedUserModal.services_offered && (
+                              <p><span className="text-[#C9BBAF]">Services:</span> <span className="text-[#F8F1E5]">{selectedUserModal.services_offered}</span></p>
+                            )}
+                            {selectedUserModal.experience_years && (
+                              <p><span className="text-[#C9BBAF]">Experience:</span> <span className="text-[#F8F1E5]">{selectedUserModal.experience_years} Years</span></p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

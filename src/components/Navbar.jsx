@@ -10,7 +10,6 @@ import {
   X,
   ChevronDown,
   Sparkles,
-  Store,
   Camera,
   MapPin,
   Flower2,
@@ -65,6 +64,21 @@ const eInviteLinks = [
   { name: "Wedding Card Designer", href: "/e-invites/wedding-card-designer", icon: Mail },
   { name: "E-Invitation Card Design", href: "/e-invites/e-invitation-card-design", icon: Sparkles },
   { name: "Invitation Video Template", href: "/e-invites/invitation-video-template", icon: Video },
+];
+
+const servicesSections = [
+  {
+    category: "Wedding Vendors",
+    items: vendorLinks,
+  },
+  {
+    category: "Wedding Suppliers",
+    items: supplierLinks,
+  },
+  {
+    category: "E-Invitations",
+    items: eInviteLinks,
+  },
 ];
 
 export default function Navbar() {
@@ -198,6 +212,170 @@ export default function Navbar() {
     );
   };
 
+  const renderServicesDropdown = (isMobile = false) => {
+    const id = isMobile ? "mobile-services" : "desktop-services";
+    const isOpen = activeDropdown === id;
+    const isServicesActive =
+      pathname.startsWith("/wedding-vendors") ||
+      pathname.startsWith("/suppliers") ||
+      pathname.startsWith("/e-invites");
+
+    if (isMobile) {
+      return (
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => toggleDropdown(id)}
+            aria-expanded={isOpen}
+            suppressHydrationWarning
+            className={`flex w-full items-center justify-between gap-1.5 py-2 text-sm font-medium transition-colors ${
+              isOpen || isServicesActive ? "text-[#D6B875]" : "text-[#F8F1E5] hover:text-[#B08D45]"
+            }`}
+          >
+            <span>Services</span>
+            <ChevronDown
+              size={15}
+              className={`transition-transform duration-200 ${
+                isOpen ? "rotate-180 text-[#B08D45]" : "text-[#C9BBAF]"
+              }`}
+            />
+          </button>
+
+          {isOpen && (
+            <div className="mt-2 space-y-4 rounded-xl border border-[#665038] bg-[#1E0F1C] p-3 shadow-inner animate-in fade-in duration-200">
+              {servicesSections.map((section) => (
+                <div key={section.category} className="space-y-1.5">
+                  <div className="flex items-center justify-between border-b border-[#665038]/50 pb-1.5 px-1">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#D6B875]">
+                      {section.category}
+                    </span>
+                    <span className="text-[10px] text-[#C9BBAF]/80">
+                      {section.items.length} items
+                    </span>
+                  </div>
+                  <div className="space-y-1 pt-1">
+                    {section.items.map((item) => {
+                      const ItemIcon = item.icon;
+                      const isItemActive = pathname === item.href;
+                      return (
+                        <Link
+                          key={item.name}
+                          href={item.href}
+                          onClick={closeMenu}
+                          className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                            isItemActive
+                              ? "bg-[#321B30] text-[#D6B875]"
+                              : "text-[#F8F1E5] hover:bg-[#321B30] hover:text-[#D6B875]"
+                          }`}
+                        >
+                          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#241321] text-[#B08D45] shrink-0">
+                            <ItemIcon size={14} />
+                          </span>
+                          <span className="truncate">{item.name}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // Desktop Dropdown
+    return (
+      <div
+        className="relative"
+        onMouseEnter={() => handleMouseEnter(id)}
+        onMouseLeave={handleMouseLeave}
+      >
+        <button
+          type="button"
+          onClick={() => toggleDropdown(id)}
+          aria-expanded={isOpen}
+          suppressHydrationWarning
+          className={`flex items-center gap-1.5 py-2 text-sm font-medium transition-colors ${
+            isOpen || isServicesActive ? "text-[#D6B875]" : "text-[#F8F1E5] hover:text-[#B08D45]"
+          }`}
+        >
+          <span>Services</span>
+          <ChevronDown
+            size={15}
+            className={`transition-transform duration-200 ${
+              isOpen ? "rotate-180 text-[#B08D45]" : "text-[#C9BBAF]"
+            }`}
+          />
+        </button>
+
+        {isOpen && (
+          <div
+            className="absolute -left-28 xl:-left-40 top-full z-50 mt-1 w-[780px] max-w-[calc(100vw-2rem)] rounded-2xl border border-[#665038] bg-[#321B30] p-5 shadow-2xl shadow-black/80 animate-in fade-in zoom-in-95 duration-200 before:absolute before:-top-3 before:left-0 before:h-3 before:w-full before:content-['']"
+            onMouseEnter={() => handleMouseEnter(id)}
+            onMouseLeave={handleMouseLeave}
+          >
+            {/* Top Gold Accent Line */}
+            <div className="absolute top-0 left-0 right-0 h-[2px] rounded-t-2xl bg-gradient-to-r from-transparent via-[#B08D45] to-transparent" />
+
+            <div className="grid grid-cols-3 gap-5">
+              {servicesSections.map((section, idx) => (
+                <div
+                  key={section.category}
+                  className={`flex flex-col ${
+                    idx !== 0 ? "border-l border-[#665038]/40 pl-5" : ""
+                  }`}
+                >
+                  {/* Category Header */}
+                  <div className="mb-3 flex items-center justify-between border-b border-[#665038]/60 pb-2">
+                    <h4 className="font-serif text-sm font-bold text-[#F8F1E5] flex items-center gap-1.5">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#B08D45]" />
+                      <span>{section.category}</span>
+                    </h4>
+                    <span className="text-[10px] font-medium text-[#C9BBAF]/80">
+                      {section.items.length} items
+                    </span>
+                  </div>
+
+                  {/* Category Items */}
+                  <div className="space-y-1">
+                    {section.items.map((item) => {
+                      const ItemIcon = item.icon;
+                      const isItemActive = pathname === item.href;
+                      return (
+                        <Link
+                          key={item.name}
+                          href={item.href}
+                          onClick={closeMenu}
+                          className={`group flex items-center gap-2.5 rounded-lg px-2 py-2 text-xs font-medium transition-all duration-150 ${
+                            isItemActive
+                              ? "bg-[#3A2638] text-[#D6B875]"
+                              : "text-[#F8F1E5] hover:bg-[#3A2638] hover:text-[#D6B875]"
+                          }`}
+                        >
+                          <span
+                            className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors ${
+                              isItemActive
+                                ? "bg-[#B08D45] text-[#241321]"
+                                : "bg-[#241321] text-[#B08D45] group-hover:bg-[#B08D45] group-hover:text-[#241321]"
+                            }`}
+                          >
+                            <ItemIcon size={14} />
+                          </span>
+                          <span className="truncate">{item.name}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <header className="sticky top-0 z-50 w-full border-b border-[#665038] bg-[#241321]/95 backdrop-blur-md">
       <nav
@@ -225,22 +403,22 @@ export default function Navbar() {
         <div className="hidden items-center gap-5 lg:flex xl:gap-7">
           <Link
             href="/"
-            className="text-sm font-medium text-[#D6B875] transition-colors hover:text-[#B08D45]"
+            className={`text-sm font-medium transition-colors ${
+              pathname === "/" ? "text-[#D6B875]" : "text-[#F8F1E5] hover:text-[#B08D45]"
+            }`}
           >
             Home
           </Link>
 
-          {renderDropdown("Wedding Vendors", vendorLinks, "desktop-vendors")}
-
           {renderDropdown("Venues", venueLinks, "desktop-venues")}
 
-          {renderDropdown("Suppliers", supplierLinks, "desktop-suppliers")}
-
-          {renderDropdown("E-invites", eInviteLinks, "desktop-e-invites")}
+          {renderServicesDropdown(false)}
 
           <Link
             href="/contact"
-            className="text-sm font-medium text-[#F8F1E5] transition-colors hover:text-[#D6B875]"
+            className={`text-sm font-medium transition-colors ${
+              pathname === "/contact" ? "text-[#D6B875]" : "text-[#F8F1E5] hover:text-[#D6B875]"
+            }`}
           >
             Contact Us
           </Link>
@@ -248,14 +426,6 @@ export default function Navbar() {
 
         {/* Desktop Action Buttons & Far-Right Login */}
         <div className="hidden items-center gap-5 lg:flex xl:gap-6">
-          <Link
-            href="/vendors/register"
-            className="flex items-center gap-2 rounded-full border border-[#B08D45] bg-transparent px-4 py-2 text-sm font-medium text-[#F8F1E5] transition-all duration-200 hover:border-[#D6B875] hover:bg-[#3A2638] hover:text-[#D6B875]"
-          >
-            <Store size={15} className="text-[#B08D45]" />
-            List Your Business
-          </Link>
-
           {currentUser && currentUser.user_type !== "admin" ? (
             <div
               className="relative"
@@ -428,19 +598,11 @@ export default function Navbar() {
             </Link>
 
             <div className="border-b border-[#665038]/40 py-1">
-              {renderDropdown("Wedding Vendors", vendorLinks, "mobile-vendors", true)}
-            </div>
-
-            <div className="border-b border-[#665038]/40 py-1">
               {renderDropdown("Venues", venueLinks, "mobile-venues", true)}
             </div>
 
             <div className="border-b border-[#665038]/40 py-1">
-              {renderDropdown("Suppliers", supplierLinks, "mobile-suppliers", true)}
-            </div>
-
-            <div className="border-b border-[#665038]/40 py-1">
-              {renderDropdown("E-invites", eInviteLinks, "mobile-e-invites", true)}
+              {renderServicesDropdown(true)}
             </div>
 
             <Link
@@ -581,17 +743,6 @@ export default function Navbar() {
                 </Link>
               </div>
             )}
-
-            <div className="pt-4 space-y-2.5">
-              <Link
-                href="/vendors/register"
-                onClick={closeMenu}
-                className="flex w-full items-center justify-center gap-2 rounded-full border border-[#B08D45] bg-[#321B30] py-3 text-sm font-medium text-[#F8F1E5]"
-              >
-                <Store size={16} className="text-[#B08D45]" />
-                List Your Business
-              </Link>
-            </div>
           </div>
         </div>
       )}
