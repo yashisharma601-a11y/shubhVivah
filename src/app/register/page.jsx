@@ -579,8 +579,11 @@ function RegisterContent() {
         return false;
       }
 
-      if (!data.password || data.password.length < 8) {
-        setErrorMsg("Password must contain at least 8 characters.");
+      const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
+      if (!data.password || !passwordRegex.test(data.password)) {
+        setErrorMsg(
+          "Password must have at least 8 characters, including 1 uppercase letter, 1 lowercase letter, 1 number, and 1 special character (e.g. Royal@123)."
+        );
         return false;
       }
       if (data.password !== data.confirmPassword) {
@@ -2044,9 +2047,32 @@ function RegisterContent() {
             {selectedRole === "couple" && (
               <div className="space-y-6">
                 <div>
-                  <label className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider mb-2">
-                    Wedding Services Required (Select All That Apply) *
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <label className="block text-xs font-semibold text-[#D6B875] uppercase tracking-wider">
+                      Wedding Services Required (Select All That Apply) *
+                    </label>
+                    <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#665038] bg-[#241321] hover:border-[#D6B875] text-xs font-semibold text-[#D6B875] cursor-pointer select-none transition-colors">
+                      <input
+                        type="checkbox"
+                        checked={
+                          WEDDING_SERVICES_OPTIONS.length > 0 &&
+                          WEDDING_SERVICES_OPTIONS.every((srv) =>
+                            coupleData.servicesRequired.includes(srv)
+                          )
+                        }
+                        onChange={(e) => {
+                          setCoupleData((prev) => ({
+                            ...prev,
+                            servicesRequired: e.target.checked
+                              ? [...WEDDING_SERVICES_OPTIONS]
+                              : [],
+                          }));
+                        }}
+                        className="h-4 w-4 rounded border-[#665038] bg-[#241321] accent-[#D6B875] cursor-pointer"
+                      />
+                      <span>Select All</span>
+                    </label>
+                  </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     {WEDDING_SERVICES_OPTIONS.map((srv) => {
                       const isSelected = coupleData.servicesRequired.includes(srv);

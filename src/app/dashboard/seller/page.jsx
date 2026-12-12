@@ -213,14 +213,16 @@ function SellerDashboardContent() {
     return () => {
       // Clear seller state on unmount
       setUser(null);
-      setSellerData(null);
+      setProducts([]);
+      setOrders([]);
     };
   }, [router]);
 
   // 3. Logout
   const handleLogout = async () => {
     setUser(null);
-    setSellerData(null);
+    setProducts([]);
+    setOrders([]);
     await performLogout("/login?type=seller");
   };
 

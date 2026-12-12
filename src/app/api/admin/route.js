@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import {
   getAllUsers,
   updateUser,
+  updateUserStatus,
+  deleteUserById,
   getServices,
   saveService,
   deleteService,
@@ -280,20 +282,15 @@ export async function PUT(request) {
       if (!id || !status) {
         return NextResponse.json({ success: false, message: "User ID and status are required" }, { status: 400 });
       }
-      const users = await readDataFile("users.json");
-      const idx = users.findIndex((u) => u.id === Number(id));
-      if (idx === -1) {
+      const updatedUser = await updateUserStatus(id, status, remarks || "");
+      if (!updatedUser) {
         return NextResponse.json({ success: false, message: "User not found" }, { status: 404 });
       }
-      users[idx].status = status;
-      users[idx].admin_remarks = remarks || users[idx].admin_remarks || "";
-      users[idx].status_updated_at = new Date().toISOString();
-      await writeDataFile("users.json", users);
 
       return NextResponse.json({
         success: true,
         message: `User status changed to ${status}`,
-        user: users[idx],
+        user: updatedUser,
       });
     }
 
@@ -302,13 +299,13 @@ export async function PUT(request) {
       if (!id) {
         return NextResponse.json({ success: false, message: "User ID required" }, { status: 400 });
       }
-      const users = await readDataFile("users.json");
-      const targetUser = users.find((u) => u.id === Number(id));
-      if (targetUser?.user_type === "admin") {
-        return NextResponse.json({ success: false, message: "Cannot delete the Super Admin account" }, { status: 403 });
+      const result = await deleteUserById(id);
+      if (!result.deleted) {
+        if (result.reason === "cannot_delete_admin") {
+          return NextResponse.json({ success: false, message: "Cannot delete the Super Admin account" }, { status: 403 });
+        }
+        return NextResponse.json({ success: false, message: "User not found" }, { status: 404 });
       }
-      const filtered = users.filter((u) => u.id !== Number(id));
-      await writeDataFile("users.json", filtered);
       return NextResponse.json({ success: true, message: "User account deleted permanently" });
     }
 

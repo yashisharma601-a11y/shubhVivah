@@ -74,7 +74,13 @@ function LoginForm() {
       errors.identifier = "Please enter your registered Email Address or 10-digit Mobile Number.";
     } else {
       const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
-      const isPhone = /^[6-9]\d{9}$/.test(trimmed.replace(/[\s\-+()]/g, ""));
+      let cleanedPhone = trimmed.replace(/[\s\-+()]/g, "");
+      if (cleanedPhone.startsWith("91") && cleanedPhone.length === 12) {
+        cleanedPhone = cleanedPhone.slice(2);
+      } else if (cleanedPhone.startsWith("0") && cleanedPhone.length === 11) {
+        cleanedPhone = cleanedPhone.slice(1);
+      }
+      const isPhone = /^[6-9]\d{9}$/.test(cleanedPhone);
       if (!isEmail && !isPhone) {
         errors.identifier = "Please enter a valid Email (e.g. name@example.com) or a 10-digit Indian Mobile Number.";
       }
@@ -159,7 +165,11 @@ function LoginForm() {
           : data.redirectUrl || defaultRoleDestination;
 
       setTimeout(() => {
-        router.push(finalDestination);
+        if (typeof window !== "undefined") {
+          window.location.assign(finalDestination);
+        } else {
+          router.push(finalDestination);
+        }
       }, 700);
     } catch {
       setErrorMsg("An error occurred while connecting to the server. Please check your network and try again.");

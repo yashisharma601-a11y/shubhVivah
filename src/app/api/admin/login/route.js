@@ -89,13 +89,20 @@ export async function POST(request) {
       redirectUrl: "/admin",
     });
 
+    const isHttps =
+      request.headers.get("x-forwarded-proto") === "https" ||
+      request.nextUrl?.protocol === "https:";
+
     response.cookies.set("shubhvivah_session", token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: isHttps,
       sameSite: "lax",
       path: "/",
       maxAge: days * 24 * 60 * 60,
     });
+
+    response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");
+    response.headers.set("Pragma", "no-cache");
 
     return response;
   } catch (error) {

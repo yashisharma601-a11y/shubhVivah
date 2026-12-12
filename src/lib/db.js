@@ -28,6 +28,54 @@ const DB_CONFIG = {
 let pool = null;
 let activeDbType = null;
 let tablesInitialized = false;
+let seedPromise = null;
+
+function normalizePhoneDigits(value) {
+  let digits = String(value || "").replace(/[^0-9]/g, "");
+  if (digits.startsWith("91") && digits.length === 12) {
+    digits = digits.slice(2);
+  } else if (digits.startsWith("0") && digits.length === 11) {
+    digits = digits.slice(1);
+  }
+  return digits;
+}
+
+function normalizeUserRecord(row) {
+  if (!row) return null;
+  let parsedCategoryData = row.category_data ?? null;
+  if (typeof parsedCategoryData === "string") {
+    try {
+      parsedCategoryData = JSON.parse(parsedCategoryData);
+    } catch {
+      // keep raw string if not valid JSON
+    }
+  }
+  return {
+    ...row,
+    id: Number(row.id),
+    experience_years: Number(row.experience_years) || 0,
+    terms_accepted: Boolean(row.terms_accepted ?? true),
+    category_data: parsedCategoryData,
+  };
+}
+
+async function upsertJsonUser(userRecord) {
+  if (!userRecord) return null;
+  const users = await readJsonFile("users.json");
+  const emailLower = (userRecord.email || "").toLowerCase().trim();
+  const idx = users.findIndex(
+    (u) =>
+      (emailLower && u.email && u.email.toLowerCase().trim() === emailLower) ||
+      (userRecord.id && Number(u.id) === Number(userRecord.id))
+  );
+  if (idx !== -1) {
+    users[idx] = { ...users[idx], ...userRecord };
+  } else {
+    users.push(userRecord);
+  }
+  await writeJsonFile("users.json", users);
+  return userRecord;
+}
 
 // -------------------------------------------------------------
 // JSON Storage Helpers
@@ -38,9 +86,7 @@ function getDataDir() {
 
 async function readJsonFile(filename, defaultData = []) {
   try {
-    const backupDir = getDataDir();
-    await fs.mkdir(backupDir, { recursive: true });
-    const filePath = path.join(backupDir, filename);
+    const filePath = path.join(getDataDir(), filename);
     const content = await fs.readFile(filePath, "utf-8");
     return JSON.parse(content);
   } catch {
@@ -54,8 +100,10 @@ async function writeJsonFile(filename, data) {
     await fs.mkdir(backupDir, { recursive: true });
     const filePath = path.join(backupDir, filename);
     await fs.writeFile(filePath, JSON.stringify(data, null, 2), "utf-8");
+    return true;
   } catch (err) {
-    console.error(`Error writing to ${filename}:`, err);
+    console.warn(`Notice writing to ${filename}:`, err.message);
+    return false;
   }
 }
 
@@ -69,62 +117,84 @@ async function ensureSeedData() {
   const adminName = process.env.ADMIN_NAME || "ShubhVivah Super Admin";
   const adminId = Number(process.env.ADMIN_ID) || 100;
 
-  const users = await readJsonFile("users.json");
-  const existingAdminIdx = users.findIndex(
-    (u) => u.user_type === "admin" || u.email.toLowerCase() === adminEmail || u.phone === adminPhone
-  );
+  // Ensure DB pool & schema are initialized before seeding
+  await getPool();
 
   const { hash, salt } = hashPassword(adminPassword);
 
-  const adminRecord = {
-    id: existingAdminIdx !== -1 ? users[existingAdminIdx].id : adminId,
-    name: adminName,
-    email: adminEmail,
-    phone: adminPhone,
-    password_hash: hash,
-    salt: salt,
-    user_type: "admin",
-    business_name: "ShubhVivah Corporate",
-    category: "Platform Administration",
-    city: "New Delhi",
-    status: "active",
-    reset_otp: null,
-    reset_otp_expires: null,
-    terms_accepted: true,
-    created_at: existingAdminIdx !== -1 ? users[existingAdminIdx].created_at : new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-  };
+  // Sync admin to PostgreSQL/MySQL if database is connected
+  if (pool && activeDbType === "postgres") {
+    try {
+      const existingInDb = await pool.query(
+        "SELECT id FROM users WHERE LOWER(email) = $1 OR user_type = 'admin' LIMIT 1",
+        [adminEmail]
+      );
+      if (existingInDb.rows.length === 0) {
+        await pool.query(
+          `INSERT INTO users (name, email, phone, password_hash, salt, user_type, business_name, category, city, status, terms_accepted)
+           VALUES ($1, $2, $3, $4, $5, 'admin', 'ShubhVivah Corporate', 'Platform Administration', 'New Delhi', 'active', TRUE)
+           ON CONFLICT (email) DO NOTHING`,
+          [adminName, adminEmail, adminPhone, hash, salt]
+        );
+      }
+    } catch (err) {
+      console.warn("Admin PostgreSQL sync warning:", err.message);
+    }
+  } else if (pool && activeDbType === "mysql") {
+    try {
+      const [rows] = await pool.query(
+        "SELECT id FROM users WHERE LOWER(email) = ? OR user_type = 'admin' LIMIT 1",
+        [adminEmail]
+      );
+      if (!rows || rows.length === 0) {
+        await pool.query(
+          `INSERT INTO users (name, email, phone, password_hash, salt, user_type, business_name, category, city, status, terms_accepted)
+           VALUES (?, ?, ?, ?, ?, 'admin', 'ShubhVivah Corporate', 'Platform Administration', 'New Delhi', 'active', TRUE)`,
+          [adminName, adminEmail, adminPhone, hash, salt]
+        );
+      }
+    } catch (err) {
+      console.warn("Admin MySQL sync warning:", err.message);
+    }
+  }
+
+  // Ensure fallback JSON admin exists without clobbering existing users
+  const users = await readJsonFile("users.json");
+  const existingAdminIdx = users.findIndex(
+    (u) => u.user_type === "admin" || (u.email && u.email.toLowerCase() === adminEmail) || u.phone === adminPhone
+  );
 
   if (existingAdminIdx === -1) {
-    users.push(adminRecord);
-  } else {
-    users[existingAdminIdx] = {
-      ...users[existingAdminIdx],
-      ...adminRecord,
-    };
+    users.push({
+      id: adminId,
+      name: adminName,
+      email: adminEmail,
+      phone: adminPhone,
+      password_hash: hash,
+      salt: salt,
+      user_type: "admin",
+      business_name: "ShubhVivah Corporate",
+      category: "Platform Administration",
+      city: "New Delhi",
+      status: "active",
+      reset_otp: null,
+      reset_otp_expires: null,
+      terms_accepted: true,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    await writeJsonFile("users.json", users);
   }
-  await writeJsonFile("users.json", users);
-
-  // Sync admin to PostgreSQL/MySQL if database is connected
-  try {
-    const existingInDb = await runDbQuery("SELECT id FROM users WHERE email = ? OR user_type = 'admin' LIMIT 1", [adminEmail]);
-    if (existingInDb && (!existingInDb.rows || existingInDb.rows.length === 0)) {
-      await runDbQuery(
-        `INSERT INTO users (name, email, phone, password_hash, salt, user_type, business_name, category, city, status, terms_accepted)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [adminName, adminEmail, adminPhone, hash, salt, "admin", "ShubhVivah Corporate", "Platform Administration", "New Delhi", "active", 1]
-      );
-    }
-  } catch {
-    // Database sync is optional fallback
-  }
-
-  // Seed Services, Products, Bookings, Orders, Wishlist, Checklist, Budget, Enquiries, Reviews
-  // (Auto-generation disabled to preserve only real user entries)
 }
 
-// Ensure seed data executes on server startup
-ensureSeedData().catch(console.error);
+function ensureSeedReady() {
+  if (!seedPromise) {
+    seedPromise = ensureSeedData().catch((err) => {
+      console.error("Seed initialization warning:", err.message);
+    });
+  }
+  return seedPromise;
+}
 
 // -------------------------------------------------------------
 // Database Pool Initializer (PostgreSQL 18 & MySQL with Fallback)
@@ -132,24 +202,30 @@ ensureSeedData().catch(console.error);
 async function getPool() {
   if (pool) return pool;
 
+  const runtimeDbUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || rawDbUrl || "";
+  const runtimeIsPg = Boolean(
+    isPg ||
+    (runtimeDbUrl && (runtimeDbUrl.startsWith("postgres://") || runtimeDbUrl.startsWith("postgresql://")))
+  );
+
   // 1. Try PostgreSQL (from DATABASE_URL or PostgreSQL env settings)
-  if (isPg) {
+  if (runtimeIsPg) {
     try {
       let pgConfig = {};
       const hostVal = process.env.PGHOST || process.env.DB_HOST || "";
-      const isLocalhost = hostVal === "localhost" || hostVal === "127.0.0.1" || rawDbUrl.includes("localhost") || rawDbUrl.includes("127.0.0.1");
+      const isLocalhost = hostVal === "localhost" || hostVal === "127.0.0.1" || runtimeDbUrl.includes("localhost") || runtimeDbUrl.includes("127.0.0.1");
       const sslConfig =
         process.env.DB_SSL === "false" || isLocalhost
           ? false
           : { rejectUnauthorized: false };
 
       if (
-        rawDbUrl &&
-        (rawDbUrl.startsWith("postgres://") || rawDbUrl.startsWith("postgresql://")) &&
-        !rawDbUrl.includes("YOUR_PASSWORD")
+        runtimeDbUrl &&
+        (runtimeDbUrl.startsWith("postgres://") || runtimeDbUrl.startsWith("postgresql://")) &&
+        !runtimeDbUrl.includes("YOUR_PASSWORD")
       ) {
         pgConfig = {
-          connectionString: rawDbUrl,
+          connectionString: runtimeDbUrl,
           ssl: sslConfig,
         };
       } else {
@@ -183,14 +259,18 @@ async function getPool() {
               name VARCHAR(255) NOT NULL,
               email VARCHAR(255) NOT NULL UNIQUE,
               phone VARCHAR(20) NOT NULL,
+              alternate_phone VARCHAR(30) NULL,
               password_hash VARCHAR(255) NOT NULL,
               salt VARCHAR(255) NOT NULL,
               user_type VARCHAR(50) NOT NULL,
               business_name VARCHAR(255) NULL,
               category VARCHAR(100) NULL,
+              category_data JSONB NULL,
               city VARCHAR(100) NULL,
               state VARCHAR(100) NULL,
+              country VARCHAR(100) DEFAULT 'India',
               address TEXT NULL,
+              pincode VARCHAR(20) NULL,
               bride_name VARCHAR(100) NULL,
               groom_name VARCHAR(100) NULL,
               wedding_date VARCHAR(50) NULL,
@@ -203,11 +283,26 @@ async function getPool() {
               experience_years INT DEFAULT 0,
               status VARCHAR(50) DEFAULT 'active',
               reset_otp VARCHAR(10) NULL,
+              reset_otp_hash VARCHAR(255) NULL,
+              reset_otp_salt VARCHAR(255) NULL,
               reset_otp_expires TIMESTAMP NULL,
+              reset_otp_sent_at TIMESTAMP NULL,
               terms_accepted BOOLEAN DEFAULT TRUE,
               created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
               updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             );
+          `);
+
+          // Ensure newly added columns exist on pre-existing PostgreSQL tables
+          await pool.query(`
+            ALTER TABLE users
+              ADD COLUMN IF NOT EXISTS alternate_phone VARCHAR(30) NULL,
+              ADD COLUMN IF NOT EXISTS category_data JSONB NULL,
+              ADD COLUMN IF NOT EXISTS country VARCHAR(100) DEFAULT 'India',
+              ADD COLUMN IF NOT EXISTS pincode VARCHAR(20) NULL,
+              ADD COLUMN IF NOT EXISTS reset_otp_hash VARCHAR(255) NULL,
+              ADD COLUMN IF NOT EXISTS reset_otp_salt VARCHAR(255) NULL,
+              ADD COLUMN IF NOT EXISTS reset_otp_sent_at TIMESTAMP NULL;
           `);
 
           await pool.query(`
@@ -410,18 +505,24 @@ export async function runDbQuery(sql, values = []) {
 // User Authentication & Profile Queries
 // -------------------------------------------------------------
 export async function createUser(userData) {
+  await ensureSeedReady();
+
   const formattedUser = {
     name: userData.name.trim(),
     email: userData.email.toLowerCase().trim(),
-    phone: userData.phone.trim(),
+    phone: normalizePhoneDigits(userData.phone) || userData.phone.trim(),
+    alternate_phone: userData.alternate_phone || null,
     password_hash: userData.password_hash,
     salt: userData.salt,
     user_type: userData.user_type, // 'couple' | 'vendor' | 'seller' | 'admin'
     business_name: userData.business_name || null,
     category: userData.category || null,
+    category_data: userData.category_data || null,
     city: userData.city || null,
     state: userData.state || null,
+    country: userData.country || "India",
     address: userData.address || null,
+    pincode: userData.pincode || null,
     bride_name: userData.bride_name || null,
     groom_name: userData.groom_name || null,
     wedding_date: userData.wedding_date || null,
@@ -434,69 +535,201 @@ export async function createUser(userData) {
     experience_years: Number(userData.experience_years) || 0,
     status: userData.status || "active",
     reset_otp: null,
+    reset_otp_hash: null,
+    reset_otp_salt: null,
     reset_otp_expires: null,
-    terms_accepted: userData.terms_accepted ?? true,
+    reset_otp_sent_at: null,
+    terms_accepted: Boolean(userData.terms_accepted ?? true),
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   };
 
-  const users = await readJsonFile("users.json");
-  const exists = users.find(
-    (u) =>
-      u.email.toLowerCase() === formattedUser.email ||
-      u.phone === formattedUser.phone
-  );
-  if (exists) {
+  // Duplicate check across primary DB and JSON backup
+  const existingByEmail = await findUserByEmailOrPhone(formattedUser.email);
+  const existingByPhone = await findUserByEmailOrPhone(formattedUser.phone);
+  if (existingByEmail || existingByPhone) {
     throw new Error("An account with this email address or mobile number already exists.");
   }
 
+  const active = await getPool();
+
+  if (active && activeDbType === "postgres") {
+    try {
+      const insertResult = await active.query(
+        `INSERT INTO users (
+          name, email, phone, alternate_phone, password_hash, salt, user_type,
+          business_name, category, category_data, city, state, country, address, pincode,
+          bride_name, groom_name, wedding_date, wedding_location, wedding_budget, guest_count,
+          avatar_url, bio, gst_number, experience_years, status, terms_accepted
+        ) VALUES (
+          $1, $2, $3, $4, $5, $6, $7,
+          $8, $9, $10, $11, $12, $13, $14, $15,
+          $16, $17, $18, $19, $20, $21,
+          $22, $23, $24, $25, $26, $27
+        ) RETURNING *`,
+        [
+          formattedUser.name,
+          formattedUser.email,
+          formattedUser.phone,
+          formattedUser.alternate_phone,
+          formattedUser.password_hash,
+          formattedUser.salt,
+          formattedUser.user_type,
+          formattedUser.business_name,
+          formattedUser.category,
+          formattedUser.category_data ? JSON.stringify(formattedUser.category_data) : null,
+          formattedUser.city,
+          formattedUser.state,
+          formattedUser.country,
+          formattedUser.address,
+          formattedUser.pincode,
+          formattedUser.bride_name,
+          formattedUser.groom_name,
+          formattedUser.wedding_date,
+          formattedUser.wedding_location,
+          formattedUser.wedding_budget,
+          formattedUser.guest_count,
+          formattedUser.avatar_url,
+          formattedUser.bio,
+          formattedUser.gst_number,
+          formattedUser.experience_years,
+          formattedUser.status,
+          formattedUser.terms_accepted,
+        ]
+      );
+
+      if (insertResult.rows && insertResult.rows[0]) {
+        const createdUser = normalizeUserRecord(insertResult.rows[0]);
+        await upsertJsonUser(createdUser);
+        return createdUser;
+      }
+    } catch (pgErr) {
+      if (pgErr.code === "23505") {
+        throw new Error("An account with this email address or mobile number already exists.");
+      }
+      console.error("PostgreSQL createUser error (falling back to JSON):", pgErr.message);
+    }
+  } else if (active && activeDbType === "mysql") {
+    try {
+      const [result] = await active.query(
+        `INSERT INTO users (
+          name, email, phone, password_hash, salt, user_type, business_name, category, city, state, address, terms_accepted
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          formattedUser.name,
+          formattedUser.email,
+          formattedUser.phone,
+          formattedUser.password_hash,
+          formattedUser.salt,
+          formattedUser.user_type,
+          formattedUser.business_name,
+          formattedUser.category,
+          formattedUser.city,
+          formattedUser.state,
+          formattedUser.address,
+          formattedUser.terms_accepted ? 1 : 0,
+        ]
+      );
+      if (result && result.insertId) {
+        const createdUser = { id: Number(result.insertId), ...formattedUser };
+        await upsertJsonUser(createdUser);
+        return createdUser;
+      }
+    } catch (myErr) {
+      if (myErr.code === "ER_DUP_ENTRY") {
+        throw new Error("An account with this email address or mobile number already exists.");
+      }
+      console.error("MySQL createUser error (falling back to JSON):", myErr.message);
+    }
+  }
+
+  // JSON fallback when no SQL DB is connected
+  const users = await readJsonFile("users.json");
   const newUser = {
-    id: users.length > 0 ? Math.max(...users.map((u) => u.id || 0)) + 1 : 1,
+    id: users.length > 0 ? Math.max(...users.map((u) => Number(u.id) || 0)) + 1 : 1,
     ...formattedUser,
   };
   users.push(newUser);
-  await writeJsonFile("users.json", users);
-
-  const query = `
-    INSERT INTO users (
-      name, email, phone, password_hash, salt, user_type, business_name, category, city, state, address, terms_accepted
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `;
-  const values = [
-    formattedUser.name,
-    formattedUser.email,
-    formattedUser.phone,
-    formattedUser.password_hash,
-    formattedUser.salt,
-    formattedUser.user_type,
-    formattedUser.business_name,
-    formattedUser.category,
-    formattedUser.city,
-    formattedUser.state,
-    formattedUser.address,
-    formattedUser.terms_accepted ? 1 : 0,
-  ];
-  await runDbQuery(query, values);
-
+  const written = await writeJsonFile("users.json", users);
+  if (!written) {
+    throw new Error(
+      "Unable to save account: database connection is unavailable and local file storage is read-only. Please check DATABASE_URL configuration."
+    );
+  }
   return newUser;
 }
 
 export async function findUserByEmailOrPhone(identifier) {
   if (!identifier) return null;
-  const clean = identifier.toLowerCase().trim();
-  const phoneClean = identifier.replace(/[^0-9]/g, "");
+  await ensureSeedReady();
+
+  const clean = String(identifier).toLowerCase().trim();
+  const rawDigits = String(identifier).replace(/[^0-9]/g, "");
+  const phoneDigits = normalizePhoneDigits(identifier);
   const adminUsername = (process.env.ADMIN_USERNAME || "admin").toLowerCase().trim();
   const adminId = String(process.env.ADMIN_ID || "100").trim();
+  const isAdminShortcut = clean === "admin" || clean === adminUsername || clean === adminId;
 
+  // 1. Check PostgreSQL / MySQL first
+  const active = await getPool();
+  if (active && activeDbType === "postgres") {
+    try {
+      let res;
+      if (isAdminShortcut) {
+        res = await active.query(
+          "SELECT * FROM users WHERE user_type = 'admin' ORDER BY id ASC LIMIT 1"
+        );
+      } else {
+        res = await active.query(
+          `SELECT * FROM users
+           WHERE LOWER(email) = $1
+              OR ($2 <> '' AND (
+                REGEXP_REPLACE(phone, '[^0-9]', '', 'g') = $2
+                OR (LENGTH($2) = 10 AND RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 10) = $2)
+              ))
+              OR ($3 <> '' AND REGEXP_REPLACE(phone, '[^0-9]', '', 'g') = $3)
+           LIMIT 1`,
+          [clean, phoneDigits, rawDigits]
+        );
+      }
+      if (res.rows && res.rows.length > 0) {
+        return normalizeUserRecord(res.rows[0]);
+      }
+    } catch (err) {
+      console.warn("PostgreSQL findUserByEmailOrPhone warning:", err.message);
+    }
+  } else if (active && activeDbType === "mysql") {
+    try {
+      let rows;
+      if (isAdminShortcut) {
+        [rows] = await active.query(
+          "SELECT * FROM users WHERE user_type = 'admin' ORDER BY id ASC LIMIT 1"
+        );
+      } else {
+        [rows] = await active.query(
+          `SELECT * FROM users WHERE LOWER(email) = ? OR phone = ? OR phone = ? LIMIT 1`,
+          [clean, phoneDigits, rawDigits]
+        );
+      }
+      if (rows && rows.length > 0) {
+        return normalizeUserRecord(rows[0]);
+      }
+    } catch (err) {
+      console.warn("MySQL findUserByEmailOrPhone warning:", err.message);
+    }
+  }
+
+  // 2. Fallback to JSON storage
   const users = await readJsonFile("users.json");
   return (
     users.find((u) => {
-      if (u.email && u.email.toLowerCase() === clean) return true;
-      if (phoneClean && u.phone && u.phone.replace(/[^0-9]/g, "") === phoneClean) return true;
-      if (u.phone && u.phone === clean) return true;
-      if (u.user_type === "admin") {
-        if (clean === "admin" || clean === adminUsername || clean === adminId) return true;
-      }
+      if (u.email && u.email.toLowerCase().trim() === clean) return true;
+      const storedPhone = normalizePhoneDigits(u.phone);
+      const storedRaw = String(u.phone || "").replace(/[^0-9]/g, "");
+      if (phoneDigits && storedPhone && storedPhone === phoneDigits) return true;
+      if (rawDigits && storedRaw && storedRaw === rawDigits) return true;
+      if (u.phone && u.phone.toLowerCase().trim() === clean) return true;
+      if (u.user_type === "admin" && isAdminShortcut) return true;
       return false;
     }) || null
   );
@@ -504,38 +737,255 @@ export async function findUserByEmailOrPhone(identifier) {
 
 export async function findUserById(id) {
   if (!id) return null;
+  await ensureSeedReady();
+
+  const numId = Number(id);
+  const active = await getPool();
+  if (active && activeDbType === "postgres" && Number.isFinite(numId)) {
+    try {
+      const res = await active.query("SELECT * FROM users WHERE id = $1 LIMIT 1", [numId]);
+      if (res.rows && res.rows.length > 0) {
+        return normalizeUserRecord(res.rows[0]);
+      }
+    } catch (err) {
+      console.warn("PostgreSQL findUserById warning:", err.message);
+    }
+  } else if (active && activeDbType === "mysql" && Number.isFinite(numId)) {
+    try {
+      const [rows] = await active.query("SELECT * FROM users WHERE id = ? LIMIT 1", [numId]);
+      if (rows && rows.length > 0) {
+        return normalizeUserRecord(rows[0]);
+      }
+    } catch (err) {
+      console.warn("MySQL findUserById warning:", err.message);
+    }
+  }
+
   const users = await readJsonFile("users.json");
-  return users.find((u) => u.id === Number(id)) || null;
+  return users.find((u) => Number(u.id) === numId) || null;
 }
 
 export async function getAllUsers() {
-  return await readJsonFile("users.json");
+  await ensureSeedReady();
+
+  const jsonUsers = await readJsonFile("users.json");
+  const active = await getPool();
+
+  if (active && activeDbType === "postgres") {
+    try {
+      const res = await active.query("SELECT * FROM users ORDER BY id ASC");
+      const pgUsers = (res.rows || []).map(normalizeUserRecord);
+      const seenEmails = new Set(pgUsers.map((u) => (u.email || "").toLowerCase().trim()));
+      const merged = [...pgUsers];
+      for (const ju of jsonUsers) {
+        const emailKey = (ju.email || "").toLowerCase().trim();
+        if (emailKey && !seenEmails.has(emailKey)) {
+          merged.push(ju);
+        }
+      }
+      return merged;
+    } catch (err) {
+      console.warn("PostgreSQL getAllUsers warning:", err.message);
+    }
+  } else if (active && activeDbType === "mysql") {
+    try {
+      const [rows] = await active.query("SELECT * FROM users ORDER BY id ASC");
+      const sqlUsers = (rows || []).map(normalizeUserRecord);
+      const seenEmails = new Set(sqlUsers.map((u) => (u.email || "").toLowerCase().trim()));
+      const merged = [...sqlUsers];
+      for (const ju of jsonUsers) {
+        const emailKey = (ju.email || "").toLowerCase().trim();
+        if (emailKey && !seenEmails.has(emailKey)) {
+          merged.push(ju);
+        }
+      }
+      return merged;
+    } catch (err) {
+      console.warn("MySQL getAllUsers warning:", err.message);
+    }
+  }
+
+  return jsonUsers;
 }
 
 export async function updateUser(userId, updateData) {
-  const users = await readJsonFile("users.json");
-  const idx = users.findIndex((u) => u.id === Number(userId));
-  if (idx === -1) return null;
+  await ensureSeedReady();
+  const existing = await findUserById(userId);
+  if (!existing) return null;
 
-  users[idx] = {
-    ...users[idx],
+  const updatedRecord = {
+    ...existing,
     ...updateData,
     updated_at: new Date().toISOString(),
   };
 
-  await writeJsonFile("users.json", users);
+  const active = await getPool();
+  if (active && activeDbType === "postgres") {
+    try {
+      const res = await active.query(
+        `UPDATE users SET
+          name = $1,
+          phone = $2,
+          city = $3,
+          state = $4,
+          address = $5,
+          business_name = $6,
+          category = $7,
+          bride_name = $8,
+          groom_name = $9,
+          wedding_date = $10,
+          wedding_location = $11,
+          wedding_budget = $12,
+          guest_count = $13,
+          avatar_url = $14,
+          bio = $15,
+          gst_number = $16,
+          experience_years = $17,
+          status = $18,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = $19 OR LOWER(email) = $20
+        RETURNING *`,
+        [
+          updatedRecord.name,
+          updatedRecord.phone,
+          updatedRecord.city || null,
+          updatedRecord.state || null,
+          updatedRecord.address || null,
+          updatedRecord.business_name || null,
+          updatedRecord.category || null,
+          updatedRecord.bride_name || null,
+          updatedRecord.groom_name || null,
+          updatedRecord.wedding_date || null,
+          updatedRecord.wedding_location || null,
+          updatedRecord.wedding_budget || null,
+          updatedRecord.guest_count || null,
+          updatedRecord.avatar_url || null,
+          updatedRecord.bio || null,
+          updatedRecord.gst_number || null,
+          Number(updatedRecord.experience_years) || 0,
+          updatedRecord.status || "active",
+          Number(userId),
+          (existing.email || "").toLowerCase().trim(),
+        ]
+      );
+      if (res.rows && res.rows[0]) {
+        const pgUpdated = normalizeUserRecord(res.rows[0]);
+        await upsertJsonUser(pgUpdated);
+        return pgUpdated;
+      }
+    } catch (err) {
+      console.warn("PostgreSQL updateUser warning:", err.message);
+    }
+  } else if (active && activeDbType === "mysql") {
+    try {
+      await active.query(
+        `UPDATE users SET name = ?, phone = ?, city = ?, business_name = ?, category = ?, status = ?, updated_at = NOW() WHERE id = ?`,
+        [
+          updatedRecord.name,
+          updatedRecord.phone,
+          updatedRecord.city || null,
+          updatedRecord.business_name || null,
+          updatedRecord.category || null,
+          updatedRecord.status || "active",
+          Number(userId),
+        ]
+      );
+    } catch (err) {
+      console.warn("MySQL updateUser warning:", err.message);
+    }
+  }
 
-  await runDbQuery(
-    `UPDATE users SET name = ?, phone = ?, city = ?, business_name = ?, category = ?, updated_at = NOW() WHERE id = ?`,
-    [users[idx].name, users[idx].phone, users[idx].city, users[idx].business_name, users[idx].category, userId]
+  await upsertJsonUser(updatedRecord);
+  return updatedRecord;
+}
+
+export async function updateUserStatus(userId, status, adminRemarks = "") {
+  await ensureSeedReady();
+  const existing = await findUserById(userId);
+  if (!existing) return null;
+
+  const updated = await updateUser(existing.id, {
+    status,
+    admin_remarks: adminRemarks || existing.admin_remarks || "",
+    status_updated_at: new Date().toISOString(),
+  });
+  return updated;
+}
+
+export async function deleteUserById(userId) {
+  await ensureSeedReady();
+  const existing = await findUserById(userId);
+  if (!existing) return { deleted: false, reason: "not_found" };
+  if (existing.user_type === "admin") {
+    return { deleted: false, reason: "cannot_delete_admin" };
+  }
+
+  const active = await getPool();
+  if (active && activeDbType === "postgres") {
+    try {
+      await active.query("DELETE FROM users WHERE id = $1 OR LOWER(email) = $2", [
+        Number(userId),
+        (existing.email || "").toLowerCase().trim(),
+      ]);
+    } catch (err) {
+      console.warn("PostgreSQL deleteUser warning:", err.message);
+    }
+  } else if (active && activeDbType === "mysql") {
+    try {
+      await active.query("DELETE FROM users WHERE id = ?", [Number(userId)]);
+    } catch (err) {
+      console.warn("MySQL deleteUser warning:", err.message);
+    }
+  }
+
+  const users = await readJsonFile("users.json");
+  const emailLower = (existing.email || "").toLowerCase().trim();
+  const filtered = users.filter(
+    (u) => Number(u.id) !== Number(userId) && (!emailLower || u.email?.toLowerCase().trim() !== emailLower)
   );
-
-  return users[idx];
+  await writeJsonFile("users.json", filtered);
+  return { deleted: true };
 }
 
 export async function updateUserPassword(userId, password_hash, salt) {
+  await ensureSeedReady();
+  const existing = await findUserById(userId);
+
+  const active = await getPool();
+  if (active && activeDbType === "postgres") {
+    try {
+      await active.query(
+        `UPDATE users
+         SET password_hash = $1,
+             salt = $2,
+             reset_otp = NULL,
+             reset_otp_hash = NULL,
+             reset_otp_salt = NULL,
+             reset_otp_expires = NULL,
+             reset_otp_sent_at = NULL,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $3 OR LOWER(email) = $4`,
+        [password_hash, salt, Number(userId), (existing?.email || "").toLowerCase().trim()]
+      );
+    } catch (err) {
+      console.warn("PostgreSQL updateUserPassword warning:", err.message);
+    }
+  } else if (active && activeDbType === "mysql") {
+    try {
+      await active.query(
+        `UPDATE users SET password_hash = ?, salt = ?, reset_otp = NULL, reset_otp_expires = NULL, updated_at = NOW() WHERE id = ?`,
+        [password_hash, salt, Number(userId)]
+      );
+    } catch (err) {
+      console.warn("MySQL updateUserPassword warning:", err.message);
+    }
+  }
+
   const users = await readJsonFile("users.json");
-  const userIdx = users.findIndex((u) => u.id === Number(userId));
+  const emailLower = (existing?.email || "").toLowerCase().trim();
+  const userIdx = users.findIndex(
+    (u) => Number(u.id) === Number(userId) || (emailLower && u.email?.toLowerCase().trim() === emailLower)
+  );
   if (userIdx !== -1) {
     users[userIdx].password_hash = password_hash;
     users[userIdx].salt = salt;
@@ -551,13 +1001,45 @@ export async function updateUserPassword(userId, password_hash, salt) {
 }
 
 export async function setUserResetOtp(userId, otpHash, salt, expiresAt) {
+  await ensureSeedReady();
+  const existing = await findUserById(userId);
+  const sentAt = new Date();
+
+  const active = await getPool();
+  if (active && activeDbType === "postgres") {
+    try {
+      await active.query(
+        `UPDATE users
+         SET reset_otp = NULL,
+             reset_otp_hash = $1,
+             reset_otp_salt = $2,
+             reset_otp_expires = $3,
+             reset_otp_sent_at = $4
+         WHERE id = $5 OR LOWER(email) = $6`,
+        [
+          otpHash,
+          salt,
+          expiresAt.toISOString(),
+          sentAt.toISOString(),
+          Number(userId),
+          (existing?.email || "").toLowerCase().trim(),
+        ]
+      );
+    } catch (err) {
+      console.warn("PostgreSQL setUserResetOtp warning:", err.message);
+    }
+  }
+
   const users = await readJsonFile("users.json");
-  const userIdx = users.findIndex((u) => u.id === Number(userId));
+  const emailLower = (existing?.email || "").toLowerCase().trim();
+  const userIdx = users.findIndex(
+    (u) => Number(u.id) === Number(userId) || (emailLower && u.email?.toLowerCase().trim() === emailLower)
+  );
   if (userIdx !== -1) {
     users[userIdx].reset_otp_hash = otpHash;
     users[userIdx].reset_otp_salt = salt;
     users[userIdx].reset_otp_expires = expiresAt.toISOString();
-    users[userIdx].reset_otp_sent_at = new Date().toISOString();
+    users[userIdx].reset_otp_sent_at = sentAt.toISOString();
     delete users[userIdx].reset_otp;
     await writeJsonFile("users.json", users);
   }
@@ -565,8 +1047,7 @@ export async function setUserResetOtp(userId, otpHash, salt, expiresAt) {
 }
 
 export async function verifyUserResetOtp(userId, enteredOtp) {
-  const users = await readJsonFile("users.json");
-  const user = users.find((u) => u.id === Number(userId));
+  const user = await findUserById(userId);
   if (!user) {
     return { isValid: false, message: "User account not found." };
   }

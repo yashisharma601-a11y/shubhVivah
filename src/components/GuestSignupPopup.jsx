@@ -2,13 +2,13 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Sparkles, Heart, X, ArrowRight, ShieldCheck } from "lucide-react";
 
 export default function GuestSignupPopup() {
-  const router = useRouter();
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
+  const [hasDismissed, setHasDismissed] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(null); // null = checking, true/false = known
   const timerRef = useRef(null);
 
@@ -63,7 +63,7 @@ export default function GuestSignupPopup() {
     };
   }, [pathname]);
 
-  // 2. Schedule recurring 10s popup timer for unauthenticated visitors
+  // 2. Schedule initial 10s popup timer once per page load/refresh (never auto-reopen after closing)
   useEffect(() => {
     // If on excluded pages (/login, /register, /admin, etc.), do not show popup or run timer
     if (isExcludedPage) {
@@ -74,23 +74,15 @@ export default function GuestSignupPopup() {
       return;
     }
 
-    // If user is authenticated or status is still verifying, clear timers
-    if (isAuthenticated !== false) {
+    // If user is authenticated, status is still verifying, popup is already open, or user already closed it
+    if (isAuthenticated !== false || isOpen || hasDismissed) {
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }
       return;
     }
 
-    // If popup is currently open, do not schedule another timeout
-    if (isOpen) {
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-      }
-      return;
-    }
-
-    // Schedule appearance 10 seconds after load or 10 seconds after closing
+    // Show once 10 seconds after page load/refresh
     timerRef.current = setTimeout(() => {
       setIsOpen(true);
     }, 10000);
@@ -100,9 +92,27 @@ export default function GuestSignupPopup() {
         clearTimeout(timerRef.current);
       }
     };
-  }, [isAuthenticated, isOpen, isExcludedPage]);
+  }, [isAuthenticated, isOpen, hasDismissed, isExcludedPage]);
 
-  // 3. Escape key keyboard support
+  // 3. After user closes popup, only reopen it if cursor leaves the page viewport (exit-intent)
+  useEffect(() => {
+    if (isExcludedPage || isAuthenticated !== false || !hasDismissed || isOpen) {
+      return;
+    }
+
+    const handleMouseLeave = (e) => {
+      if (!e.relatedTarget) {
+        setIsOpen(true);
+      }
+    };
+
+    document.addEventListener("mouseleave", handleMouseLeave);
+    return () => {
+      document.removeEventListener("mouseleave", handleMouseLeave);
+    };
+  }, [isAuthenticated, isOpen, hasDismissed, isExcludedPage]);
+
+  // 4. Escape key keyboard support
   useEffect(() => {
     function handleKeyDown(e) {
       if (e.key === "Escape" && isOpen) {
@@ -120,6 +130,7 @@ export default function GuestSignupPopup() {
     if (timerRef.current) {
       clearTimeout(timerRef.current);
     }
+    setHasDismissed(true);
     setIsOpen(false);
   };
 

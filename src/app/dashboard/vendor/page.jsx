@@ -230,14 +230,16 @@ function VendorDashboardContent() {
     return () => {
       // Clear vendor state on unmount
       setUser(null);
-      setDashboardData(null);
+      setServices([]);
+      setBookings([]);
     };
   }, [router]);
 
   // 3. Logout
   const handleLogout = async () => {
     setUser(null);
-    setDashboardData(null);
+    setServices([]);
+    setBookings([]);
     await performLogout("/login?type=vendor");
   };
 
